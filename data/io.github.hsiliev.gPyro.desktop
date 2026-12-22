@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=gPyro
+Comment=A GTK 4 desktop application
+Exec=gpyro
+Terminal=false
+Categories=GTK;Utility;

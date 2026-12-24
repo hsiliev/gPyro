@@ -3,7 +3,7 @@
 import os
 import threading
 
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gio, GLib, Gtk, Pango
 
 from gpyro import dialogs
 from gpyro.compilation import SUFFIX, Compilation, CompilationError, size_of
@@ -43,11 +43,10 @@ class EditorPage(Gtk.Box):
         self.list.set_placeholder(Gtk.Label(
             label="Add files and folders, or drop them here",
             margin_top=48, margin_bottom=48))
-        scroller = Gtk.ScrolledWindow(child=self.list, vexpand=True, has_frame=True)
-        drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        drop.connect("drop", self._on_drop)
-        scroller.add_controller(drop)
-        self.append(scroller)
+        self.drop_area = Gtk.ScrolledWindow(child=self.list, vexpand=True,
+                                            has_frame=True)
+        dialogs.accept_files(self.drop_area, self.add_paths)
+        self.append(self.drop_area)
 
         bottom = Gtk.Box(spacing=8)
         self.total = Gtk.Label(xalign=0, hexpand=True)
@@ -108,10 +107,6 @@ class EditorPage(Gtk.Box):
     def _on_volume(self, entry):
         self.compilation.volume, self.dirty = entry.get_text(), True
 
-    def _on_drop(self, _target, files, _x, _y):
-        self.add_paths([f.get_path() for f in files.get_files() if f.get_path()])
-        return True
-
     def _choose(self, title, method):
         dialog = Gtk.FileDialog(title=title, modal=True)
         dialogs.choose(getattr(dialog, method), getattr(dialog, f"{method}_finish"),
@@ -134,7 +129,9 @@ class EditorPage(Gtk.Box):
         except CompilationError as error:
             dialogs.error(self.window, "Cannot burn", str(error))
             return
-        self.window.show_burn(files=files, volume=self.compilation.volume)
+        self.window.show_burn(files=files, volume=self.compilation.volume,
+                              size=sum(self._sizes[e.source]
+                                       for e in self.compilation.entries))
 
     def _refresh(self):
         self.list.remove_all()
@@ -156,7 +153,6 @@ class EditorPage(Gtk.Box):
             self.list.append(row)
             if entry.source not in self._sizes:
                 self._measure(entry.source)
-        self.burn.set_sensitive(bool(self.compilation.entries))
         self._show_total()
 
     def _measure(self, source):
@@ -184,4 +180,5 @@ class EditorPage(Gtk.Box):
     def _show_total(self):
         sizes = [self._sizes.get(e.source) for e in self.compilation.entries]
         total = "counting…" if None in sizes else GLib.format_size(sum(sizes))
+        self.burn.set_sensitive(bool(sizes) and None not in sizes)
         self.total.set_label(f"{len(sizes)} items, {total}")

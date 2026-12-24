@@ -32,13 +32,21 @@ Needs the system packages `python3-gi` and `gir1.2-gtk-4.0`. gPyro uses the
 
 ## How it works
 
-gPyro opens on a start screen with three choices:
+gPyro opens on a start screen with two choices:
 
-- **New data disk**: add files and folders (buttons or drag and drop), name the
-  disc, then burn or save the compilation. On the burn screen the disc format
-  is chosen to suit the disc in the drive; you can change it.
-- **Load compilation**: open a saved `.gpyro` file.
-- **Burn image**: write an `.iso` or `.img` file.
+- **New**: start a data disc. Add files and folders (buttons or drag and drop),
+  name the disc, then burn or save the compilation. On the burn screen the disc
+  format is chosen to suit the disc in the drive; you can change it.
+- **Load**: open a saved `.gpyro` compilation, or an `.iso` or `.img` image to
+  burn.
+
+You can also drop on the start screen: files and folders start a new
+compilation, a compilation is loaded, and an image goes to the burn screen.
+
+Burning starts with the drive (chosen for you if there is only one). gPyro looks
+at the disc and, if it can take the job, proposes the settings; if it cannot, it
+says why. The kernel does not tell whether a drive writes Blu-ray or DVD+R
+discs, so for those `pyro` reports it when the burn starts.
 
 Before anything is written, gPyro shows the warning of `pyro` and asks. `pyro`
 runs as a separate process, so a crash of the window does not stop a burn.

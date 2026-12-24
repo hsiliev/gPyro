@@ -11,17 +11,18 @@ from unittest import mock
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from gpyro import dialogs  # noqa: E402
+from gpyro import burn, dialogs  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
 
 FAKE = r"""#!/bin/sh
 case "$*" in
-drives) echo '/dev/sr9  FAKE BURNER 1';;
-*info) printf 'FAKE BURNER 1\n%s, blank\n' "$(cat "$0.disc" 2>/dev/null || echo DVD+RW)";;
+drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
+*info) echo 'FAKE BURNER 1'
+   cat "$0.disc" 2>/dev/null || echo 'DVD+RW, blank, 4483 MiB free';;
 *) echo "$*" > "$0.args"
    printf 'Everything will be lost.\nType yes to continue: ' >&2
    read answer
@@ -50,6 +51,14 @@ def buttons(widget, label):
     while child:
         yield from buttons(child, label)
         child = child.get_next_sibling()
+
+
+def drop(widget, *paths):
+    """Drop files on a widget, as a file manager would."""
+    target = next(c for c in widget.observe_controllers()
+                  if isinstance(c, Gtk.DropTarget))
+    files = Gdk.FileList.new_from_list([Gio.File.new_for_path(p) for p in paths])
+    target.emit("drop", GObject.Value(Gdk.FileList, files), 0, 0)
 
 
 def click(widget, label):
@@ -103,20 +112,49 @@ class WindowTest(unittest.TestCase):
     def names(self, editor):
         return [e.target for e in editor.compilation.entries]
 
-    def test_the_start_page_opens_a_new_disc_and_a_saved_one(self):
-        path = self.path("c.gpyro")
+    def saved(self, name):
+        path = self.path(name)
         Compilation("SAVED").save(path)
-        new, load, image = self.window.start_page.buttons
+        return path
+
+    def test_new_starts_a_compilation(self):
+        new, _ = self.window.start_page.buttons
         new.emit("clicked")
         self.assertEqual(self.window.page.volume.get_text(), "DATA")
-        self.window.go_back()
-        self.picked = [Gio.File.new_for_path(path)]
+
+    def test_load_opens_a_compilation_or_an_image(self):
+        _, load = self.window.start_page.buttons
+        self.picked = [Gio.File.new_for_path(self.saved("c.gpyro"))]
         load.emit("clicked")
         self.assertEqual(self.window.page.volume.get_text(), "SAVED")
         self.window.go_back()
-        self.picked = [Gio.File.new_for_path(self.file("a.iso"))]
-        image.emit("clicked")
+        self.picked = [Gio.File.new_for_path(self.file("a.ISO"))]
+        load.emit("clicked")
         self.assertIsInstance(self.window.page, BurnPage)
+
+    def test_dropped_files_and_folders_start_a_compilation(self):
+        os.mkdir(self.path("photos.iso"))  # a folder, whatever its name
+        for names in (["photos.iso"], ["a.txt"], ["b.iso", "c.gpyro"]):
+            paths = [self.path(n) if n == "photos.iso" else self.file(n)
+                     for n in names]
+            drop(self.window.start_page, *paths)
+            self.assertEqual(self.names(self.window.page), names)
+            self.window.go_back()
+            wait_until(lambda: self.window.page is self.window.start_page)
+
+    def test_a_dropped_compilation_is_loaded(self):
+        drop(self.window.start_page, self.saved("c.gpyro"))
+        self.assertEqual(self.window.page.volume.get_text(), "SAVED")
+
+    def test_a_dropped_image_goes_to_the_burn_page_unwritten(self):
+        drop(self.window.start_page, self.file("a.img"))
+        self.assertIsInstance(self.window.page, BurnPage)
+        self.assertFalse(self.window.page.busy)
+
+    def test_files_dropped_on_the_editor_are_added(self):
+        editor = self.editor()
+        drop(editor.drop_area, self.file("a.txt"), self.file("b.iso"))
+        self.assertEqual(self.names(editor), ["a.txt", "b.iso"])
 
     def test_a_bad_compilation_is_said(self):
         self.window.open_compilation(self.file("bad.gpyro", "nonsense"))
@@ -231,13 +269,18 @@ class WindowTest(unittest.TestCase):
             if status == 0:
                 self.assertEqual(page.progress.get_fraction(), 1)
             self.assertTrue(self.window.back.get_sensitive())
+            log = page.log.get_buffer()
+            self.assertIn("closing...", log.get_text(log.get_start_iter(),
+                                                     log.get_end_iter(), False))
             self.window.go_back()
+            self.assertFalse(self.window.back.get_visible())  # nowhere to go back to
 
     def data_disc(self, disc):
         """The burn page of a compilation, once the disc has been read."""
-        self.file("pyro.disc", disc)
+        self.file("pyro.disc", f"{disc}, blank, 700 MiB free\n")
         editor = self.editor()
         editor.add_paths([self.file(f"{disc}.txt")])
+        wait_until(editor.burn.get_sensitive)
         editor.burn.emit("clicked")
         page = self.window.page
         wait_until(lambda: disc in page.disc.get_label())
@@ -274,8 +317,66 @@ class WindowTest(unittest.TestCase):
         self.window.show_burn(image=self.file("a.iso"))
         page = self.window.page
         self.assertFalse(page.start.get_sensitive())
+        self.assertFalse(page.settings.get_visible())
         wait_until(page.start.get_sensitive)
         self.assertIsNone(page.format)
+
+    def image_page(self, disc=None, size=3):
+        if disc:
+            self.file("pyro.disc", disc + "\n")
+        self.window.show_burn(image=self.file("a.iso", "x" * size))
+        page = self.window.page
+        wait_until(lambda: page.verdict.get_label() != "")
+        return page
+
+    def test_settings_are_offered_only_when_the_disc_can_take_the_job(self):
+        page = self.image_page("CD-R, complete, 0 MiB free")
+        self.assertIn("closed", page.verdict.get_label())
+        self.assertFalse(page.settings.get_visible())
+        self.assertFalse(page.start.get_sensitive())
+        self.file("pyro.disc", "CD-R, blank, 700 MiB free\n")
+        page.refresh.emit("clicked")
+        wait_until(page.start.get_sensitive)
+        self.assertTrue(page.settings.get_visible())
+        self.assertIn("can be written", page.verdict.get_label())
+
+    def test_what_does_not_fit_is_not_offered(self):
+        page = self.image_page("CD-R, blank, 0 MiB free")
+        self.assertIn("does not fit", page.verdict.get_label())
+        self.assertFalse(page.start.get_sensitive())
+
+    def test_a_drive_that_cannot_write_is_said(self):
+        table = self.file("drives.txt", "drive name:\tsr9\nCan write CD-R:\t0\n")
+        with mock.patch.object(burn, "DRIVE_TABLE", table):
+            page = self.image_page("CD-R, blank, 700 MiB free")
+        self.assertIn("This drive cannot write", page.verdict.get_label())
+
+    def test_only_settings_the_disc_allows_can_be_changed(self):
+        page = self.image_page("DVD+RW, blank, 4483 MiB free")
+        self.assertFalse(page.simulate.get_sensitive())
+        self.assertFalse(page.keep_open.get_sensitive())
+        self.file("pyro.disc", "CD-R, blank, 700 MiB free\n")
+        page.refresh.emit("clicked")
+        wait_until(page.simulate.get_sensitive)
+        page.simulate.set_active(True)
+        self.file("pyro.disc", "DVD+R, blank, 4483 MiB free\n")
+        page.refresh.emit("clicked")
+        wait_until(lambda: "DVD+R" in page.disc.get_label())
+        self.assertFalse(page.simulate.get_active())
+        self.assertTrue(page.keep_open.get_sensitive())
+
+    def test_with_several_drives_one_is_chosen_first(self):
+        self.file("pyro.drives", "/dev/sr8  FIRST\n/dev/sr9  SECOND\n")
+        self.window.show_burn(image=self.file("a.iso"))
+        page = self.window.page
+        self.assertEqual(page.drive.get_selected_item().get_string(), "Choose a drive…")
+        self.assertFalse(page.settings.get_visible())
+        self.assertFalse(page.start.get_sensitive())
+        page.drive.set_selected(2)
+        wait_until(page.start.get_sensitive)
+        self.assertIn("-d /dev/sr9 ", self.written_with(page))
+        page.refresh.emit("clicked")
+        self.assertEqual(page.drive.get_selected(), 2)
 
     def test_no_at_the_question_cancels(self):
         self.yes = False

@@ -1,8 +1,14 @@
 """The page that chooses a drive, burns and shows how it goes."""
 
+import os
+
 from gi.repository import GLib, Gtk
 
-from gpyro import dialogs, pyro
+from gpyro import dialogs, disc, pyro
+
+# Where the kernel says what the drives can do.
+DRIVE_TABLE = "/proc/sys/dev/cdrom/info"
+CHOOSE = "Choose a drive…"
 
 # The disc formats offered: a name and the UDF version pyro adds for it.
 FORMATS = (("Standard (ISO 9660)", None), ("DVD (UDF 1.02)", "1.02"),
@@ -16,11 +22,17 @@ class BurnPage(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                          margin_top=24, margin_bottom=24,
                          margin_start=24, margin_end=24)
-        self.window, self.program, self.source = window, program, source
+        self.window, self.program = window, program
+        self.source = dict(source)
+        self.size = self.source.pop("size", None)
+        if self.size is None:
+            self.size = _file_size(source["image"])
         self.job = None
         self._drives = []
         self._pulse = 0
         self._asked_for = None
+        self._picked = False  # A format chosen by hand is left alone.
+        self._suggesting = False
 
         what = (f"Image: {source['image']}" if "image" in source
                 else f"Data disc: {source['volume']}")
@@ -28,35 +40,10 @@ class BurnPage(Gtk.Box):
         title.add_css_class("title-3")
         self.append(title)
 
-        self.options = Gtk.Grid(row_spacing=8, column_spacing=12)
-        drive_line = Gtk.Box(spacing=8, hexpand=True)
-        self.drive = Gtk.DropDown(hexpand=True)
-        self.drive.connect("notify::selected", lambda *_: self._read_disc())
-        drive_line.append(self.drive)
-        self.refresh = Gtk.Button(icon_name="view-refresh-symbolic",
-                                  tooltip_text="Look at the drives again")
-        self.refresh.connect("clicked", lambda *_: self._read_drives())
-        drive_line.append(self.refresh)
-        self.options.attach(Gtk.Label(label="Drive", xalign=0), 0, 0, 1, 1)
-        self.options.attach(drive_line, 1, 0, 1, 1)
-        self.disc = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        self.options.attach(self.disc, 1, 1, 1, 1)
-        self.format = self.advice = None
-        self._picked = False  # A format chosen by hand is left alone.
-        self._suggesting = False
-        if "files" in source:
-            self._add_format_choice()
-        self.speed = Gtk.SpinButton.new_with_range(0, 100000, 100)
-        self.speed.set_halign(Gtk.Align.START)
-        self.options.attach(Gtk.Label(label="Speed (kB/s, 0 = automatic)", xalign=0),
-                            0, 4, 1, 1)
-        self.options.attach(self.speed, 1, 4, 1, 1)
-        self.verify = Gtk.CheckButton(label="Verify after writing", active=True)
-        self.simulate = Gtk.CheckButton(label="Test write with the laser off "
-                                              "(CD, DVD-R, DVD-RW)")
-        self.keep_open = Gtk.CheckButton(label="Leave the disc open for more files")
-        for row, check in enumerate((self.verify, self.simulate, self.keep_open), 5):
-            self.options.attach(check, 1, row, 1, 1)
+        self.options = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.options.append(self._drive_choice())
+        self.settings = self._settings()
+        self.options.append(self.settings)
         self.append(self.options)
 
         self.status = Gtk.Label(xalign=0, wrap=True)
@@ -82,7 +69,43 @@ class BurnPage(Gtk.Box):
 
         self._read_drives()
 
-    def _add_format_choice(self):
+    def _drive_choice(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        line = Gtk.Box(spacing=8)
+        line.append(Gtk.Label(label="Drive"))
+        self.drive = Gtk.DropDown(hexpand=True)
+        self.drive.connect("notify::selected", lambda *_: self._read_disc())
+        line.append(self.drive)
+        self.refresh = Gtk.Button(icon_name="view-refresh-symbolic",
+                                  tooltip_text="Look at the drives and discs again")
+        self.refresh.connect("clicked", lambda *_: self._read_drives())
+        line.append(self.refresh)
+        box.append(line)
+        self.disc = Gtk.Label(xalign=0, wrap=True, selectable=True)
+        box.append(self.disc)
+        self.verdict = Gtk.Label(xalign=0, wrap=True)
+        self.verdict.add_css_class("heading")
+        box.append(self.verdict)
+        return box
+
+    def _settings(self):
+        """What is proposed once the disc can take the job."""
+        grid = Gtk.Grid(row_spacing=8, column_spacing=12, visible=False)
+        self.format = self.advice = None
+        if "files" in self.source:
+            self._add_format_choice(grid)
+        self.speed = Gtk.SpinButton.new_with_range(0, 100000, 100)
+        self.speed.set_halign(Gtk.Align.START)
+        grid.attach(Gtk.Label(label="Speed (kB/s, 0 = automatic)", xalign=0), 0, 2, 1, 1)
+        grid.attach(self.speed, 1, 2, 1, 1)
+        self.verify = Gtk.CheckButton(label="Verify after writing", active=True)
+        self.simulate = Gtk.CheckButton(label="Test write with the laser off")
+        self.keep_open = Gtk.CheckButton(label="Leave the disc open for more files")
+        for row, check in enumerate((self.verify, self.simulate, self.keep_open), 3):
+            grid.attach(check, 1, row, 1, 1)
+        return grid
+
+    def _add_format_choice(self, grid):
         self.format = Gtk.DropDown.new_from_strings([name for name, _ in FORMATS])
         self.format.set_halign(Gtk.Align.START)
         self.format.set_tooltip_text(
@@ -91,9 +114,9 @@ class BurnPage(Gtk.Box):
         self.format.connect("notify::selected", self._on_format)
         self.advice = Gtk.Label(xalign=0, wrap=True)
         self.advice.add_css_class("dim-label")
-        self.options.attach(Gtk.Label(label="Disc format", xalign=0), 0, 2, 1, 1)
-        self.options.attach(self.format, 1, 2, 1, 1)
-        self.options.attach(self.advice, 1, 3, 1, 1)
+        grid.attach(Gtk.Label(label="Disc format", xalign=0), 0, 0, 1, 1)
+        grid.attach(self.format, 1, 0, 1, 1)
+        grid.attach(self.advice, 1, 1, 1, 1)
 
     def _udf(self):
         return FORMATS[self.format.get_selected()][1]
@@ -103,27 +126,29 @@ class BurnPage(Gtk.Box):
             self._picked = True
         self._advise()
 
-    def _suggest_format(self):
-        if not self.format or self._picked:
-            return
-        best = pyro.best_udf(self.disc.get_label())
-        self._suggesting = True
-        self.format.set_selected([udf for _, udf in FORMATS].index(best))
-        self._suggesting = False
+    def _propose(self, found):
+        """Fit the settings to the disc."""
+        self.simulate.set_sensitive(disc.can_simulate(found))
+        self.keep_open.set_sensitive(disc.can_keep_open(found))
+        for check in (self.simulate, self.keep_open):
+            if not check.get_sensitive():
+                check.set_active(False)
+        if self.format and not self._picked:
+            self._suggesting = True
+            self.format.set_selected(
+                [udf for _, udf in FORMATS].index(disc.best_udf(found)))
+            self._suggesting = False
+        self._advise()
 
     def _advise(self):
-        if not self.format:
+        found = disc.parse(self.disc.get_label())
+        if not (self.format and found):
             return
-        info = self.disc.get_label()
-        disc = info.split(",")[0]
-        if not info.startswith(("CD", "DVD", "BD-")):
-            text = ""
-        elif disc.startswith("CD") and self._udf():
-            text = f"A {disc} needs no UDF: Standard is advised."
-        elif self._udf() == pyro.best_udf(info):
-            text = f"Suits the {disc} in the drive."
-        else:
-            text = ""
+        text = ""
+        if found.kind.startswith("CD") and self._udf():
+            text = f"A {found.kind} needs no UDF: Standard is advised."
+        elif self._udf() == disc.best_udf(found):
+            text = f"Suits the {found.kind} in the drive."
         self.advice.set_label(text)
         self.advice.set_visible(bool(text))
 
@@ -137,39 +162,57 @@ class BurnPage(Gtk.Box):
             self.job.cancel()
 
     def _device(self):
-        index = self.drive.get_selected()
-        return self._drives[index][0] if index < len(self._drives) else None
+        # With several drives the first line only asks to choose.
+        index = self.drive.get_selected() - (len(self._drives) > 1)
+        return self._drives[index][0] if 0 <= index < len(self._drives) else None
 
     def _read_drives(self):
+        chosen = self._device()
         try:
             self._drives = pyro.list_drives(self.program)
             problem = "" if self._drives else "No optical drive found."
         except pyro.PyroError as error:
             self._drives, problem = [], f"Cannot run pyro: {error}"
-        self.drive.set_model(Gtk.StringList.new(
-            [f"{name}  ({device})" for device, name in self._drives]))
+        names = [f"{name}  ({device})" for device, name in self._drives]
+        first = len(names) > 1
+        self._asked_for = None
+        self.drive.set_model(Gtk.StringList.new([CHOOSE, *names] if first else names))
+        devices = [device for device, _ in self._drives]
+        if chosen in devices:
+            self.drive.set_selected(devices.index(chosen) + first)
         self.status.set_label(problem)
-        self.start.set_sensitive(bool(self._drives))
         self._read_disc()
 
     def _read_disc(self):
+        """Look at the chosen drive; settings wait until its disc is known."""
         device = self._device()
         self._asked_for = device
+        self.settings.set_visible(False)
+        self.start.set_sensitive(False)
+        self.verdict.set_label("")
         if not device or self.busy:
             self.disc.set_label("")
             return
         self.disc.set_label("Reading the disc…")
-        # The format depends on the disc, so wait for it.
-        self.start.set_sensitive(False)
 
         def done(text):
             if self._asked_for == device and not self.busy:
                 self.disc.set_label(text)
-                self._suggest_format()
-                self._advise()
-                self.start.set_sensitive(True)
+                self._judge(device, disc.parse(text))
 
         pyro.disc_info(self.program, device, done)
+
+    def _judge(self, device, found):
+        reason = disc.problem(found, size=self.size, image="image" in self.source,
+                              cannot=disc.cannot_write(_read(DRIVE_TABLE), device))
+        if reason:
+            self.verdict.set_label(reason)
+            return
+        self.verdict.set_label(f"This can be written to the {found.kind}. "
+                               "Check the settings, then burn.")
+        self._propose(found)
+        self.settings.set_visible(True)
+        self.start.set_sensitive(True)
 
     def _burn(self):
         source = dict(self.source)
@@ -242,7 +285,8 @@ class BurnPage(Gtk.Box):
 
     def _set_running(self, running):
         self.options.set_sensitive(not running)
-        self.start.set_sensitive(not running)
+        if running:
+            self.start.set_sensitive(False)
         self.cancel.set_visible(running)
         self.progress.set_visible(True)
         self.window.set_busy(running)
@@ -250,3 +294,18 @@ class BurnPage(Gtk.Box):
     def _append(self, line):
         buffer = self.log.get_buffer()
         buffer.insert(buffer.get_end_iter(), line + "\n")
+
+
+def _file_size(path):
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0  # pyro says what is wrong with it.
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as file:
+            return file.read()
+    except OSError:
+        return ""

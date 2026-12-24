@@ -1,6 +1,6 @@
 """Small helpers around the GTK dialogs."""
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 
 def error(parent, title, detail):
@@ -22,13 +22,27 @@ def confirm(parent, title, detail, action, on_answer):
     dialog.choose(parent, None, chosen)
 
 
-def file_dialog(title, filter_name, patterns):
+def accept_files(widget, on_paths):
+    """Let files be dropped on `widget`; calls on_paths([path, ...])."""
+    def dropped(_target, files, _x, _y):
+        paths = [f.get_path() for f in files.get_files() if f.get_path()]
+        if paths:
+            on_paths(paths)
+        return bool(paths)
+
+    target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+    target.connect("drop", dropped)
+    widget.add_controller(target)
+
+
+def file_dialog(title, filter_name, suffixes):
+    named, everything = Gtk.FileFilter(name=filter_name), Gtk.FileFilter(name="All files")
+    for suffix in suffixes:
+        named.add_suffix(suffix.lstrip("."))  # in any case of letters
+    everything.add_pattern("*")
     filters = Gio.ListStore.new(Gtk.FileFilter)
-    for name, globs in ((filter_name, patterns), ("All files", ["*"])):
-        file_filter = Gtk.FileFilter(name=name)
-        for pattern in globs:
-            file_filter.add_pattern(pattern)
-        filters.append(file_filter)
+    filters.append(named)
+    filters.append(everything)
     return Gtk.FileDialog(title=title, modal=True, filters=filters)
 
 

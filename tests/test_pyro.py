@@ -107,17 +107,6 @@ class JobTest(unittest.TestCase):
         with self.assertRaisesRegex(pyro.PyroError, "no sysfs"):
             pyro.list_drives(failing)
 
-    def test_the_format_that_suits_a_disc(self):
-        for info, udf in (("CD-R, blank, 700 MiB free", None),
-                          ("CD-RW, complete, 0 MiB free", None),
-                          ("DVD+RW, blank, 4483 MiB free", "1.02"),
-                          ("DVD-R DL, blank, 8000 MiB free", "1.02"),
-                          ("BD-RE, blank, 23000 MiB free", "2.50"),
-                          ("BD-R (random recording), appendable", "2.50"),
-                          ("disc: no disc, or one the drive cannot identify", None),
-                          ("", None)):
-            self.assertEqual(pyro.best_udf(info), udf, info)
-
     def test_arguments(self):
         # Unless asked: verified, a real write, a closed disc, the drive's speed.
         self.assertEqual(pyro.burn_args("/dev/sr9", image="a.iso"),

@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass, field
 
 SUFFIX = ".gpyro"
+IMAGE_SUFFIXES = (".iso", ".img")
 
 
 class CompilationError(Exception):
@@ -80,6 +81,10 @@ def _valid(entry):
     return (isinstance(entry.source, str) and os.path.isabs(entry.source)
             and isinstance(entry.target, str) and entry.target not in ("", ".", "..")
             and "/" not in entry.target and "=" not in entry.target)
+
+
+def is_image(path):
+    return path.lower().endswith(IMAGE_SUFFIXES) and os.path.isfile(path)
 
 
 def size_of(path):

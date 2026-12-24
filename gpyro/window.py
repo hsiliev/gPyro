@@ -1,8 +1,11 @@
+import os
+
 from gi.repository import Gio, Gtk
 
 from gpyro import dialogs, pyro
 from gpyro.burn import BurnPage
-from gpyro.compilation import SUFFIX, Compilation, CompilationError
+from gpyro.compilation import (IMAGE_SUFFIXES, SUFFIX, Compilation,
+                               CompilationError, is_image)
 from gpyro.editor import EditorPage
 from gpyro.start import StartPage
 
@@ -26,8 +29,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.set_titlebar(header)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-        self.start_page = StartPage(self.new_disc, self.load_compilation,
-                                    self.burn_image)
+        self.start_page = StartPage(self.new_disc, self.load, self.open_dropped)
         self.stack.add_child(self.start_page)
         self.set_child(self.stack)
         self.pages = [self.start_page]
@@ -41,11 +43,27 @@ class MainWindow(Gtk.ApplicationWindow):
     def new_disc(self):
         self._push(EditorPage(self))
 
-    def load_compilation(self):
-        dialog = dialogs.file_dialog("Load compilation", "gPyro compilations",
-                                     [f"*{SUFFIX}"])
+    def load(self):
+        dialog = dialogs.file_dialog("Load", "Compilations and disc images",
+                                     [SUFFIX, *IMAGE_SUFFIXES])
         dialogs.choose(dialog.open, dialog.open_finish, self,
-                       lambda file: self.open_compilation(file.get_path()))
+                       lambda file: self.open_file(file.get_path()))
+
+    def open_file(self, path):
+        """An image is to be burned; anything else is taken for a compilation."""
+        if is_image(path):
+            self.show_burn(image=path)
+        else:
+            self.open_compilation(path)
+
+    def open_dropped(self, paths):
+        """One compilation or image is opened; other files make a new disc."""
+        only = paths[0] if len(paths) == 1 else ""
+        if is_image(only) or (only.endswith(SUFFIX) and os.path.isfile(only)):
+            self.open_file(only)
+        else:
+            self.new_disc()
+            self.page.add_paths(paths)
 
     def open_compilation(self, path):
         try:
@@ -54,12 +72,6 @@ class MainWindow(Gtk.ApplicationWindow):
             dialogs.error(self, "Cannot load the compilation", str(error))
             return
         self._push(EditorPage(self, compilation, path))
-
-    def burn_image(self):
-        dialog = dialogs.file_dialog("Choose a disc image", "Disc images",
-                                     ["*.iso", "*.ISO", "*.img"])
-        dialogs.choose(dialog.open, dialog.open_finish, self,
-                       lambda file: self.show_burn(image=file.get_path()))
 
     def show_burn(self, **source):
         self._push(BurnPage(self, self.program, **source))

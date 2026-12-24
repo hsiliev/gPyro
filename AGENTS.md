@@ -57,9 +57,10 @@ a statement that spans several. Those have not been run.
 | `main.py` | Entry point |
 | `gpyro/app.py` | `Gtk.Application`, menu actions, icon |
 | `gpyro/window.py` | Main window: a stack of pages, back button, unsaved and busy guards |
-| `gpyro/start.py` | First screen: New data disk, Load compilation, Burn image |
+| `gpyro/start.py` | First screen: New, Load, and drag and drop (what a drop does: `window.open_dropped`) |
 | `gpyro/editor.py` | Files and folders of a data disc |
-| `gpyro/burn.py` | Drive, options, progress of a burn |
+| `gpyro/burn.py` | Drive, then proposed settings, progress of a burn |
+| `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
 | `gpyro/dialogs.py` | Wrappers of the GTK dialogs |
 | `gpyro/compilation.py` | The compilation model and `.gpyro` files |
 | `gpyro/pyro.py` | Runs the `pyro` program and reads what it prints |
@@ -119,11 +120,19 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 Every target is a name in the root folder of the disc. A change of the format needs a new
 `version`, and old files should still load: version 1 also had `udf`, which is ignored.
 
-## Disc format
+## Burn page
 
-The burn page, not the compilation, chooses the file system, from the disc that
-`pyro info` reports: CD gets ISO 9660 alone, DVD adds UDF 1.02, Blu-ray adds UDF 2.50.
-A choice made by hand is kept. Burn is disabled until the disc has been read.
+The order is: drive (preselected only when there is one), then the disc is read with
+`pyro info`, then `disc.problem` either says why it cannot take the job or the settings are
+shown, proposed to fit the disc. `disc.py` mirrors `check_disc` and the size check of
+libpyro's `burn.rs`: change them together. The size is of the files alone, so `pyro` may still
+refuse a nearly full disc.
+
+`pyro` does not report what a drive can write. `/proc/sys/dev/cdrom/info` covers CD-R, CD-RW,
+DVD-R and DVD-RAM only; for the rest `pyro` fails at the burn.
+
+The disc format belongs to this page, not to the compilation: CD gets ISO 9660 alone, DVD adds
+UDF 1.02, Blu-ray adds UDF 2.50. A choice made by hand is kept.
 
 ## Packaging
 

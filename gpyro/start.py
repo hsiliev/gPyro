@@ -2,18 +2,27 @@
 
 from gi.repository import Gtk
 
+from gpyro import dialogs
+
 
 class StartPage(Gtk.Box):
-    def __init__(self, on_new, on_load, on_image):
-        super().__init__(spacing=18, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
-                         homogeneous=True)
+    def __init__(self, on_new, on_load, on_drop):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=24,
+                         valign=Gtk.Align.FILL, halign=Gtk.Align.FILL)
+        choices = Gtk.Box(spacing=18, halign=Gtk.Align.CENTER, vexpand=True,
+                          valign=Gtk.Align.END, homogeneous=True)
         self.buttons = [
-            self._button("media-optical-symbolic", "New data disk", on_new),
-            self._button("document-open-symbolic", "Load compilation", on_load),
-            self._button("media-optical-cd-audio-symbolic", "Burn image", on_image),
+            self._button("media-optical-symbolic", "New", on_new),
+            self._button("document-open-symbolic", "Load", on_load),
         ]
         for button in self.buttons:
-            self.append(button)
+            choices.append(button)
+        self.append(choices)
+        hint = Gtk.Label(label="Or drop files, folders, a compilation or a disc image here",
+                         wrap=True, vexpand=True, valign=Gtk.Align.START)
+        hint.add_css_class("dim-label")
+        self.append(hint)
+        dialogs.accept_files(self, on_drop)
 
     def _button(self, icon, label, callback):
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,

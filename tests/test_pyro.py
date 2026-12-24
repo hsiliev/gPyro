@@ -1,0 +1,133 @@
+import os
+import stat
+import subprocess
+import tempfile
+import unittest
+
+from gi.repository import GLib
+
+from gpyro import pyro
+from gpyro.compilation import Compilation
+
+
+def program(test, body):
+    """A stand-in for pyro written in shell."""
+    handle, path = tempfile.mkstemp()
+    os.write(handle, ("#!/bin/sh\n" + body).encode())
+    os.close(handle)
+    os.chmod(path, stat.S_IRWXU)
+    test.addCleanup(os.remove, path)
+    return path
+
+
+# What `pyro burn` prints on stderr.
+BURN = r"""
+printf 'Writing 1 MiB to the DVD+RW.\nEverything on the disc will be lost.\n' >&2
+printf 'Type yes to continue: ' >&2
+read answer
+[ "$answer" = yes ] || { printf '\npyro: cancelled.\n' >&2; exit 1; }
+printf '\rwriting  40%%  buffer  90%%\rwriting 100%%  buffer 100%%\nclosing...\n' >&2
+printf 'Verifying...\nVerified: the disc holds what was sent.\n' >&2
+"""
+
+
+def run(path, reply=True, cancel_on=None):
+    """Run a job on a main loop, as the UI would, and return what arrived."""
+    events, results = [], []
+    loop = GLib.MainLoop()
+
+    def event(e):
+        events.append(e)
+        if e[0] == cancel_on:
+            job.cancel()
+        elif e[0] == "question":
+            job.answer(reply)
+
+    def done(status, error):
+        results.append((status, error))
+        loop.quit()
+
+    job = pyro.Job(path, ["burn"], event, done)
+    timeout = GLib.timeout_add_seconds(20, loop.quit)
+    loop.run()
+    GLib.source_remove(timeout)
+    return events, results
+
+
+class ParserTest(unittest.TestCase):
+    def test_output_split_anywhere(self):
+        parser = pyro.Parser()
+        text = ("Writing.\nType yes to continue: \rwriting  40%  buffer  90%"
+                "\nclosing...\n")
+        events = [e for c in text for e in parser.feed(c)]
+        self.assertEqual(
+            [e for i, e in enumerate(events) if e not in events[:i]],
+            [("message", "Writing."), ("question", "Writing."),
+             ("progress", 40, 90), ("message", "closing...")])
+
+
+class JobTest(unittest.TestCase):
+    def test_a_burn_after_a_yes(self):
+        events, results = run(program(self, BURN))
+        question = next(e for e in events if e[0] == "question")
+        self.assertIn("will be lost", question[1])
+        self.assertIn(("progress", 100, 100), events)
+        self.assertEqual(results, [(0, "")])
+
+    def test_no_and_cancel_at_the_question(self):
+        for options in ({"reply": False}, {"cancel_on": "question"}):
+            _, results = run(program(self, BURN), **options)
+            self.assertEqual(results, [(1, "cancelled.")])
+
+    def test_cancel_while_writing_interrupts(self):
+        body = ("trap 'printf \"\\npyro: cancelled.\\n\" >&2; exit 1' INT\n"
+                "printf '\\rwriting   1%%  buffer   1%%' >&2\n"
+                "while true; do sleep 0.05; done\n")
+        _, results = run(program(self, body), cancel_on="progress")
+        self.assertEqual(results, [(1, "cancelled.")])
+
+    def test_a_crash_is_reported(self):
+        _, results = run(program(self, "exit 101\n"))
+        self.assertEqual(results, [(101, "pyro stopped unexpectedly")])
+
+    def test_drives(self):
+        path = program(self, "echo '/dev/sr9  ACME BURNER   1 X1'\n")
+        self.assertEqual(pyro.list_drives(path), [("/dev/sr9", "ACME BURNER 1 X1")])
+        with self.assertRaises(pyro.PyroError):
+            pyro.list_drives("/nonexistent/pyro")
+
+    def test_arguments(self):
+        self.assertEqual(
+            pyro.burn_args("/dev/sr9", image="a.iso", verify=False, speed=706),
+            ["-d", "/dev/sr9", "burn", "--no-verify", "--speed", "706",
+             "--image", "a.iso"])
+        self.assertEqual(
+            pyro.burn_args("/dev/sr9", files=["/a=/a"], volume="V", udf="2.50"),
+            ["-d", "/dev/sr9", "burn", "--volume", "V", "--udf-version", "2.50",
+             "/a=/a"])
+
+
+@unittest.skipUnless(os.path.isfile(pyro.find_program()), "pyro is not built")
+class RealPyroTest(unittest.TestCase):
+    """Builds an image file, so no drive is touched."""
+
+    def test_pyro_places_the_files_as_the_compilation_says(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(f"{folder}/a=b")
+            for name in ("a=b/inside", "x.iso", "n=1"):
+                with open(f"{folder}/{name}", "w") as file:
+                    file.write(name)
+            compilation = Compilation()
+            for name in ("a=b", "x.iso", "n=1"):
+                compilation.add(f"{folder}/{name}")
+            tool, image = pyro.find_program(), f"{folder}/out.iso"
+            subprocess.run([tool, "iso", "-o", image, *compilation.arguments()],
+                           check=True)
+            listed = subprocess.run([tool, "ls", "--image", image], check=True,
+                                    capture_output=True, text=True).stdout
+            for path in ("a_b/inside", "x.iso", "n_1"):
+                self.assertIn(path, listed)
+
+
+if __name__ == "__main__":
+    unittest.main()

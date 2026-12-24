@@ -1,0 +1,197 @@
+"""Run the `pyro` command of libpyro from the GTK application.
+
+pyro is a separate process, so a crash of the window does not stop a burn
+halfway. It has no machine readable output: this module reads the text it
+prints. Its question "Type yes to continue:" is passed on to the user, so
+the warning shown is pyro's own.
+"""
+
+import codecs
+import os
+import re
+import shutil
+import signal
+from pathlib import Path
+
+from gi.repository import Gio, GLib
+
+QUESTION = "Type yes to continue:"
+PROGRESS = re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%")
+# `target/release/pyro` of a libpyro checkout next to this one.
+CHECKOUT = Path(__file__).resolve().parents[2] / "libpyro/target/release/pyro"
+
+
+class PyroError(Exception):
+    pass
+
+
+def find_program():
+    found = os.environ.get("PYRO") or shutil.which("pyro")
+    if found:
+        return found
+    return str(CHECKOUT) if CHECKOUT.is_file() else "pyro"
+
+
+class Parser:
+    """Turns what pyro prints during a job into events.
+
+    ("message", text), ("progress", percent, buffer) and ("question", text),
+    where text holds the lines that lead up to the question.
+    """
+
+    def __init__(self):
+        self._pending = ""
+        self._context = []
+
+    def feed(self, text):
+        *lines, self._pending = re.split(r"[\r\n]", self._pending + text)
+        events = [e for e in map(self._line, lines) if e]
+        # Neither a question nor the progress ends its line.
+        tail = self._pending.strip()
+        if tail.startswith(QUESTION):
+            events.append(("question", "\n".join(self._context)))
+            self._context, self._pending = [], ""
+        elif match := PROGRESS.fullmatch(tail):
+            events.append(("progress", int(match[1]), int(match[2])))
+        return events
+
+    def close(self):
+        line, self._pending = self._pending, ""
+        event = self._line(line)
+        return [event] if event else []
+
+    def _line(self, line):
+        line = line.strip()
+        if not line:
+            return None
+        if match := PROGRESS.fullmatch(line):
+            return ("progress", int(match[1]), int(match[2]))
+        self._context.append(line)
+        return ("message", line)
+
+
+def list_drives(program):
+    """[(device, name)]. Blocks, but pyro only reads sysfs for this."""
+    try:
+        process = Gio.Subprocess.new(
+            [program, "drives"],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+        _, out, err = process.communicate_utf8(None, None)
+    except GLib.Error as error:
+        raise PyroError(error.message) from error
+    if not process.get_successful():
+        raise PyroError(err.strip() or "cannot list the drives")
+    drives = []
+    for line in out.splitlines():
+        device, _, name = line.partition("  ")
+        drives.append((device, " ".join(name.split())))
+    return drives
+
+
+def disc_info(program, device, on_done):
+    """Ask what is in the drive; calls on_done(text) from the main loop."""
+    def finished(process, result):
+        _, out, err = process.communicate_utf8_finish(result)
+        if process.get_successful():
+            # The first line names the drive, which the user has chosen.
+            on_done("\n".join(out.strip().splitlines()[1:]))
+        else:
+            on_done(err.strip().removeprefix("pyro: "))
+
+    try:
+        process = Gio.Subprocess.new(
+            [program, "-d", device, "info"],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+    except GLib.Error as error:
+        on_done(error.message)
+        return
+    process.communicate_utf8_async(None, None, finished)
+
+
+def burn_args(device, *, image=None, files=(), volume=None, udf=None,
+              verify=True, simulate=False, keep_open=False, speed=0):
+    """The arguments of `pyro burn`, for an image file or else for files."""
+    args = ["-d", device, "burn"]
+    if not verify:
+        args.append("--no-verify")
+    if simulate:
+        args.append("--simulate")
+    if keep_open:
+        args.append("--keep-open")
+    if speed:
+        args += ["--speed", str(speed)]
+    if image:
+        return args + ["--image", str(image)]
+    if volume:
+        args += ["--volume", volume]
+    if udf:
+        args += ["--udf-version", udf]
+    return args + list(files)
+
+
+class Job:
+    """A running pyro command.
+
+    on_event(event) gets the events of Parser; on_done(status, error) gets
+    the exit status (0 done, 3 written but not verified) and pyro's message.
+    """
+
+    def __init__(self, program, args, on_event, on_done):
+        self._on_event, self._on_done = on_event, on_done
+        self._parser = Parser()
+        self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self._error = ""
+        self.asking = False
+        flags = (Gio.SubprocessFlags.STDIN_PIPE
+                 | Gio.SubprocessFlags.STDOUT_SILENCE
+                 | Gio.SubprocessFlags.STDERR_PIPE)
+        try:
+            self._process = Gio.Subprocess.new([program, *args], flags)
+        except GLib.Error as error:
+            raise PyroError(error.message) from error
+        self._read(self._process.get_stderr_pipe())
+
+    def answer(self, yes):
+        self.asking = False
+        stdin = self._process.get_stdin_pipe()
+        try:
+            stdin.write_all(b"yes\n" if yes else b"no\n", None)
+            stdin.flush(None)
+        except GLib.Error:
+            pass  # pyro has gone; on_done reports why.
+
+    def cancel(self):
+        """Ask pyro to stop; it ends the burn and unlocks the drive first."""
+        if self.asking:
+            self.answer(False)  # Nothing has been written yet.
+        else:
+            self._process.send_signal(signal.SIGINT)
+
+    def _read(self, pipe):
+        pipe.read_bytes_async(4096, GLib.PRIORITY_DEFAULT, None, self._received)
+
+    def _received(self, pipe, result):
+        data = pipe.read_bytes_finish(result).get_data()
+        if not data:
+            self._dispatch(self._parser.close())
+            self._process.wait_async(None, self._finished)
+            return
+        self._dispatch(self._parser.feed(self._decoder.decode(data)))
+        self._read(pipe)
+
+    def _dispatch(self, events):
+        for event in events:
+            if event[0] == "question":
+                self.asking = True
+            elif event[0] == "message" and event[1].startswith("pyro: "):
+                self._error = event[1].removeprefix("pyro: ")
+                continue
+            self._on_event(event)
+
+    def _finished(self, process, result):
+        process.wait_finish(result)
+        status = process.get_exit_status() if process.get_if_exited() else -1
+        error = self._error
+        if status not in (0, 3) and not error:
+            error = "pyro stopped unexpectedly"
+        self._on_done(status, error)

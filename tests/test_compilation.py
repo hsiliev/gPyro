@@ -1,0 +1,56 @@
+import os
+import tempfile
+import unittest
+
+from gpyro.compilation import Compilation, CompilationError, size_of
+
+
+class CompilationTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        self.file = os.path.join(self.folder, "a.txt")
+        with open(self.file, "w") as file:
+            file.write("abc")
+
+    def test_saved_and_loaded(self):
+        compilation = Compilation("BACKUP", "2.50")
+        compilation.add(self.file)
+        path = os.path.join(self.folder, "c.gpyro")
+        compilation.save(path)
+        self.assertEqual(Compilation.load(path), compilation)
+        self.assertEqual(compilation.arguments(), [f"{self.file}=/a.txt"])
+
+    def test_a_name_is_used_once(self):
+        compilation = Compilation()
+        compilation.add(self.file)
+        with self.assertRaises(CompilationError):
+            compilation.add(self.file)
+
+    def test_a_missing_file_is_not_burned(self):
+        compilation = Compilation()
+        compilation.add(self.file)
+        os.remove(self.file)
+        with self.assertRaises(CompilationError):
+            compilation.arguments()
+
+    def test_bad_files_are_refused(self):
+        path = os.path.join(self.folder, "bad.gpyro")
+        for text in (
+            "nonsense", "[]", '{"version": 2}',
+            '{"version":1,"volume":"V","udf":"9","entries":[]}',
+            '{"version":1,"volume":"V","udf":null,'
+            '"entries":[{"source":"--yes","target":"a"}]}',
+        ):
+            with open(path, "w") as file:
+                file.write(text)
+            with self.assertRaises(CompilationError, msg=text):
+                Compilation.load(path)
+
+    def test_size(self):
+        self.assertEqual(size_of(self.folder), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

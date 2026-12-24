@@ -1,4 +1,4 @@
-"""gPyro, a GTK 4 desktop application."""
+"""gPyro, a GTK 4 disc burning application."""
 
 __version__ = "0.1.0"
 

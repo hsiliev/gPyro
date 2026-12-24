@@ -1,9 +1,11 @@
+import os
 import sys
 
 import gi
 
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, Gtk  # noqa: E402
 
 from gpyro import APP_ID, __version__  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
@@ -15,9 +17,14 @@ class Application(Gtk.Application):
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
+        # An installed icon is found by name; from a checkout it needs the folder.
+        if display := Gdk.Display.get_default():
+            Gtk.IconTheme.get_for_display(display).add_search_path(
+                os.path.join(os.path.dirname(__file__), "icons"))
+        Gtk.Window.set_default_icon_name(APP_ID)
         for name, callback, accel in (
             ("about", self._on_about, None),
-            ("quit", lambda *_: self.quit(), "<Primary>q"),
+            ("quit", self._on_quit, "<Primary>q"),
         ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", callback)
@@ -29,12 +36,19 @@ class Application(Gtk.Application):
         window = self.props.active_window or MainWindow(application=self)
         window.present()
 
+    def _on_quit(self, *_):
+        # Closing asks about a running burn or unsaved changes; the
+        # application ends with its last window.
+        for window in self.get_windows():
+            window.close()
+
     def _on_about(self, *_):
         Gtk.AboutDialog(
             transient_for=self.props.active_window,
             modal=True,
             program_name="gPyro",
             version=__version__,
+            logo_icon_name=APP_ID,
             website="https://github.com/hsiliev/gPyro",
         ).present()
 

@@ -48,14 +48,27 @@ class Application(Gtk.Application):
             window.close()
 
     def _on_about(self, *_):
-        Gtk.AboutDialog(
+        about = Gtk.AboutDialog(
             transient_for=self.props.active_window,
             modal=True,
             program_name="gPyro",
             version=__version__,
             logo_icon_name=APP_ID,
             website="https://github.com/hsiliev/gPyro",
-        ).present()
+        )
+        about.present()
+        # The name can be selected, and gets the focus first, which selects it.
+        about.set_focus(None)
+        _select_nothing(about)
+
+
+def _select_nothing(widget):
+    if isinstance(widget, Gtk.Label) and widget.get_selectable():
+        widget.select_region(0, 0)
+    child = widget.get_first_child()
+    while child:
+        _select_nothing(child)
+        child = child.get_next_sibling()
 
 
 def main(argv=None):

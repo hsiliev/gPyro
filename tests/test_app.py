@@ -4,16 +4,23 @@ import gi
 
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from gpyro import APP_ID
 from gpyro.app import Application
 
 
+def own_instance():
+    """An application that a gPyro already open does not take over."""
+    app = Application()
+    app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
+    return app
+
+
 @unittest.skipUnless(Gtk.init_check(), "no display available")
 class ApplicationTest(unittest.TestCase):
     def test_activate_opens_an_empty_compilation_and_quit_ends_it(self):
-        app = Application()
+        app = own_instance()
         seen = []
 
         def check(app):
@@ -26,10 +33,42 @@ class ApplicationTest(unittest.TestCase):
         app.run([])
         self.assertEqual(seen, [("gPyro", [], ["<Control>o"])])
 
+    def test_about_opens_with_nothing_selected(self):
+        selected, shown = [], []
+
+        def walk(widget):
+            if isinstance(widget, Gtk.Label):
+                shown.append(widget.get_text())
+                if widget.get_selection_bounds()[0]:
+                    selected.append(widget.get_text())
+            child = widget.get_first_child()
+            while child:
+                walk(child)
+                child = child.get_next_sibling()
+
+        app = own_instance()
+
+        def check(app):
+            app.activate_action("about")
+
+            def look():
+                for window in Gtk.Window.list_toplevels():
+                    if isinstance(window, Gtk.AboutDialog) and window.get_visible():
+                        walk(window)
+                        window.destroy()
+                app.quit()
+
+            GLib.timeout_add(500, look)
+
+        app.connect_after("activate", check)
+        app.run([])
+        self.assertIn("gPyro", shown)
+        self.assertEqual(selected, [])
+
     def test_the_window_icon_has_a_size_to_be_drawn_at(self):
         # GTK 4 finds a loose icon file but gives the window no icon from it.
         sizes = []
-        app = Application()
+        app = own_instance()
 
         def check(app):
             theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())

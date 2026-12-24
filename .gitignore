@@ -2,3 +2,6 @@ __pycache__/
 build/
 .idea/
 .venv/
+.metrics/
+target/
+.coverage

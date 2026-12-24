@@ -26,12 +26,14 @@ class Compilation:
 
     def add(self, path):
         """Add a file or folder and return its Entry."""
-        source = os.path.abspath(path)
+        chosen = os.path.abspath(path)
+        # pyro would put a link on the disc, not what it points to.
+        source = os.path.realpath(chosen)
         try:
             source.encode()
         except UnicodeEncodeError:
             raise CompilationError(f"{source!r}: the name is not valid UTF-8")
-        name = os.path.basename(source)
+        name = os.path.basename(chosen)
         if not name:
             raise CompilationError("the whole file system cannot be added")
         # pyro reads SOURCE=TARGET, so a target cannot hold "=".
@@ -67,7 +69,8 @@ class Compilation:
             entries = [Entry(e["source"], e["target"]) for e in data["entries"]]
             result = cls(data["volume"], data["udf"], entries)
             if (not isinstance(result.volume, str) or result.udf not in UDF_VERSIONS
-                    or not all(_valid(e) for e in entries)):
+                    or not all(_valid(e) for e in entries)
+                    or len({e.target for e in entries}) < len(entries)):
                 raise ValueError("bad value")
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise CompilationError(f"{path}: not a compilation ({error})") from error

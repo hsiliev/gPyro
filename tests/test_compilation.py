@@ -22,6 +22,13 @@ class CompilationTest(unittest.TestCase):
         self.assertEqual(Compilation.load(path), compilation)
         self.assertEqual(compilation.arguments(), [f"{self.file}=/a.txt"])
 
+    def test_a_link_adds_what_it_points_to_under_its_own_name(self):
+        link = os.path.join(self.folder, "link")
+        os.symlink(self.file, link)
+        entry = Compilation().add(link)
+        self.assertEqual((entry.source, entry.target),
+                         (os.path.realpath(self.file), "link"))
+
     def test_a_name_is_used_once(self):
         compilation = Compilation()
         compilation.add(self.file)
@@ -42,6 +49,8 @@ class CompilationTest(unittest.TestCase):
             '{"version":1,"volume":"V","udf":"9","entries":[]}',
             '{"version":1,"volume":"V","udf":null,'
             '"entries":[{"source":"--yes","target":"a"}]}',
+            '{"version":1,"volume":"V","udf":null,"entries":['
+            '{"source":"/a","target":"a"},{"source":"/b","target":"a"}]}',
         ):
             with open(path, "w") as file:
                 file.write(text)

@@ -64,7 +64,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/dialogs.py` | Wrappers of the GTK dialogs |
 | `gpyro/compilation.py` | The compilation model and `.gpyro` files |
 | `gpyro/pyro.py` | Runs the `pyro` program and reads what it prints |
-| `gpyro/icons/` | Application icon: hand-drawn, in the colours of the sibling projects |
+| `gpyro/icons/` | Application icon, in a `hicolor` tree (GTK 4 needs one): hand-drawn, in the colours of the sibling projects |
 | `packaging/` | `.deb` build script, control file, desktop entry |
 | `.github/workflows/` | `tests.yml` (push and PR), `release.yml` (a `v*` tag builds the `.deb` and attaches it to a release) |
 | `docs/screenshot.png` | Used by the README; made with `tests/shot.py` |

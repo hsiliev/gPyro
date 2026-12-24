@@ -13,7 +13,7 @@ sed -i "s/^__version__ = .*/__version__ = \"$V\"/" "$R/usr/lib/gpyro/gpyro/__ini
 printf '#!/bin/sh\nexec /usr/bin/python3 /usr/lib/gpyro/main.py "$@"\n' > "$R/usr/bin/gpyro"
 chmod 755 "$R/usr/bin/gpyro"
 mkdir -p "$R/usr/share/doc/gpyro"; { printf 'Copyright 2026 Hristo Iliev <hsiliev@gmail.com>\n\n'; cat LICENSE; } > "$R/usr/share/doc/gpyro/copyright"
-cp "gpyro/icons/$ID.svg" "$R/usr/share/icons/hicolor/scalable/apps/"
+cp "gpyro/icons/hicolor/scalable/apps/$ID.svg" "$R/usr/share/icons/hicolor/scalable/apps/"
 cp "packaging/$ID.desktop" "$R/usr/share/applications/"
 sed "s/@VERSION@/$V/" packaging/control > "$R/DEBIAN/control"
 find "$R" -type d -exec chmod 755 {} +

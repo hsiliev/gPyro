@@ -21,8 +21,34 @@ Use the system Python (`/usr/bin/python3`): the GTK bindings come from distro pa
     packaging/build-deb.sh 0.0.0                              # note: deletes ./build first
 
 Tests use shell scripts in place of `pyro` and touch no drive. One test builds an image with
-the real `pyro` and is skipped without it. The window test is skipped without a display; CI
-runs it under `xvfb-run`.
+the real `pyro` and is skipped without it. The window tests are skipped without a display; CI
+runs them under `xvfb-run`. They drive an unshown window and answer the dialogs themselves,
+so `window.close()` does nothing there: emit `close-request`.
+
+## Quality
+
+The owner's tools are in `~/workspace`: `crapper` (keep every function under CRAP 10), `dryer`
+(no duplicate at 0.8 or above) and `mutator` (kill the survivors). Coverage needs a virtual
+environment that sees the system GTK bindings (`.venv`, ignored by git):
+
+    /usr/bin/python3 -m venv --system-site-packages .venv
+    ~/workspace/crapper/crapper
+    ~/workspace/dryer/dryer --threshold 0.8 gpyro tests
+    ~/workspace/mutator/mutator --test-command "env PYTHONPATH=. timeout 60 $PWD/.venv/bin/python -m unittest discover -s ." gpyro
+
+mutator skips mutants on lines that coverage does not mark, which includes the later lines of
+a statement that spans several. Those have not been run.
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| Compilation | What goes on a data disc: a disc name, a file system choice and entries; saved as `.gpyro` |
+| Entry | One file or folder of this computer (`source`) and its name on the disc (`target`) |
+| Image | A finished disc file (`.iso`, `.img`), written as it is |
+| Job | One running `pyro` command |
+| Question | `pyro` asking for a "yes" before it destroys data |
+| Verify | Reading the disc back and comparing it with what was sent |
 
 ## Layout
 
@@ -37,7 +63,7 @@ runs it under `xvfb-run`.
 | `gpyro/dialogs.py` | Wrappers of the GTK dialogs |
 | `gpyro/compilation.py` | The compilation model and `.gpyro` files |
 | `gpyro/pyro.py` | Runs the `pyro` program and reads what it prints |
-| `gpyro/icons/` | Application icon |
+| `gpyro/icons/` | Application icon: hand-drawn, in the colours of the sibling projects |
 | `packaging/` | `.deb` build script, control file, desktop entry |
 | `.github/workflows/` | `tests.yml` (push and PR), `release.yml` (a `v*` tag builds the `.deb` and attaches it to a release) |
 | `docs/screenshot.png` | Used by the README; made with `tests/shot.py` |
@@ -115,6 +141,6 @@ package exists yet (libpyro releases a `.tar.gz` and a `.crate`). Proposed to th
 
 - Keep code compact and dependency-light, matching the surrounding style. Only distribution
   packages.
-- Add or extend a `tests/test_*.py` script for new logic.
+- Add or extend a `tests/test_*.py` script for new logic. Test what a user would see.
 - Code, icons and text must be original or under a licence compatible with Apache 2.0.
 - Use made-up data in screenshots and tests.

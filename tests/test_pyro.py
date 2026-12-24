@@ -79,6 +79,14 @@ class JobTest(unittest.TestCase):
             _, results = run(program(self, BURN), **options)
             self.assertEqual(results, [(1, "cancelled.")])
 
+    def test_cancel_after_a_yes_interrupts_the_write(self):
+        body = ("trap 'printf \"\\npyro: cancelled.\\n\" >&2; exit 1' INT\n"
+                "printf 'Type yes to continue: ' >&2\nread answer\n"
+                "printf '\\rwriting   1%%  buffer   1%%' >&2\n"
+                "while true; do sleep 0.05; done\n")
+        _, results = run(program(self, body), cancel_on="progress")
+        self.assertEqual(results, [(1, "cancelled.")])
+
     def test_cancel_while_writing_interrupts(self):
         body = ("trap 'printf \"\\npyro: cancelled.\\n\" >&2; exit 1' INT\n"
                 "printf '\\rwriting   1%%  buffer   1%%' >&2\n"
@@ -95,8 +103,14 @@ class JobTest(unittest.TestCase):
         self.assertEqual(pyro.list_drives(path), [("/dev/sr9", "ACME BURNER 1 X1")])
         with self.assertRaises(pyro.PyroError):
             pyro.list_drives("/nonexistent/pyro")
+        failing = program(self, "echo 'pyro: no sysfs' >&2\nexit 1\n")
+        with self.assertRaisesRegex(pyro.PyroError, "no sysfs"):
+            pyro.list_drives(failing)
 
     def test_arguments(self):
+        # Unless asked: verified, a real write, a closed disc, the drive's speed.
+        self.assertEqual(pyro.burn_args("/dev/sr9", image="a.iso"),
+                         ["-d", "/dev/sr9", "burn", "--image", "a.iso"])
         self.assertEqual(
             pyro.burn_args("/dev/sr9", image="a.iso", verify=False, speed=706),
             ["-d", "/dev/sr9", "burn", "--no-verify", "--speed", "706",

@@ -59,6 +59,7 @@ class CompilationTest(unittest.TestCase):
 
     def test_size(self):
         self.assertEqual(size_of(self.folder), 3)
+        self.assertEqual(size_of(os.path.join(self.folder, "gone")), 0)
 
 
 if __name__ == "__main__":

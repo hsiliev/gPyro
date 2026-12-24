@@ -170,6 +170,31 @@ class WindowTest(unittest.TestCase):
         self.save_as(editor, "no/such/folder.gpyro")
         self.assertEqual(self.errors[0][0], "Cannot save")
 
+    def test_a_new_name_or_file_system_is_a_change_to_save(self):
+        editor = self.editor()
+        self.assertFalse(editor.dirty)
+        editor.volume.set_text("PHOTOS")
+        self.assertTrue(editor.dirty)
+        self.save_as(editor, "one")
+        editor.udf.set_selected(2)
+        self.assertTrue(editor.dirty)
+        self.assertEqual(editor.udf.get_selected_item().get_string(),
+                         "ISO 9660 + UDF 2.50")
+        self.save_as(editor, "two.gpyro")
+        saved = Compilation.load(self.path("two.gpyro"))
+        self.assertEqual((saved.volume, saved.udf), ("PHOTOS", "2.50"))
+
+    def test_the_suggested_file_name_is_the_disc_name(self):
+        names = []
+        with mock.patch.object(Gtk.FileDialog, "set_initial_name",
+                               lambda _, name: names.append(name)), \
+                mock.patch.object(dialogs, "choose"):
+            editor = self.editor()
+            editor.save()
+            editor.volume.set_text("")
+            editor.save()
+        self.assertEqual(names, ["DATA.gpyro", "compilation.gpyro"])
+
     def test_leaving_unsaved_changes_asks(self):
         editor = self.editor()
         editor.add_paths([self.file("a.txt")])
@@ -201,6 +226,8 @@ class WindowTest(unittest.TestCase):
             self.assertFalse(self.window.back.get_sensitive())
             wait_until(lambda: not page.busy)
             self.assertIn(said, page.status.get_label())
+            if status == 0:
+                self.assertEqual(page.progress.get_fraction(), 1)
             self.assertTrue(self.window.back.get_sensitive())
             self.window.go_back()
 

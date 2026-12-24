@@ -6,12 +6,7 @@ import threading
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from gpyro import dialogs
-from gpyro.compilation import (SUFFIX, UDF_VERSIONS, Compilation,
-                               CompilationError, size_of)
-
-# The choices for UDF_VERSIONS, in its order.
-FORMATS = ("Standard (ISO 9660)", "DVD (UDF 1.02)", "Blu-ray (UDF 2.50)",
-           "Newest (UDF 2.60)")
+from gpyro.compilation import SUFFIX, Compilation, CompilationError, size_of
 
 
 class EditorPage(Gtk.Box):
@@ -31,14 +26,6 @@ class EditorPage(Gtk.Box):
                                 hexpand=True)
         self.volume.connect("changed", self._on_volume)
         top.append(self.volume)
-        top.append(Gtk.Label(label="Disc format"))
-        self.udf = Gtk.DropDown.new_from_strings(FORMATS)
-        self.udf.set_tooltip_text(
-            "Standard suits most data discs. The others add a UDF file system "
-            "beside ISO 9660, over the same files.")
-        self.udf.set_selected(UDF_VERSIONS.index(self.compilation.udf))
-        self.udf.connect("notify::selected", self._on_udf)
-        top.append(self.udf)
         self.append(top)
 
         tools = Gtk.Box(spacing=8)
@@ -121,10 +108,6 @@ class EditorPage(Gtk.Box):
     def _on_volume(self, entry):
         self.compilation.volume, self.dirty = entry.get_text(), True
 
-    def _on_udf(self, *_):
-        self.compilation.udf = UDF_VERSIONS[self.udf.get_selected()]
-        self.dirty = True
-
     def _on_drop(self, _target, files, _x, _y):
         self.add_paths([f.get_path() for f in files.get_files() if f.get_path()])
         return True
@@ -151,8 +134,7 @@ class EditorPage(Gtk.Box):
         except CompilationError as error:
             dialogs.error(self.window, "Cannot burn", str(error))
             return
-        self.window.show_burn(files=files, volume=self.compilation.volume,
-                              udf=self.compilation.udf)
+        self.window.show_burn(files=files, volume=self.compilation.volume)
 
     def _refresh(self):
         self.list.remove_all()

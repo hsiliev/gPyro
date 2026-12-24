@@ -5,7 +5,6 @@ import os
 from dataclasses import dataclass, field
 
 SUFFIX = ".gpyro"
-UDF_VERSIONS = (None, "1.02", "2.50", "2.60")
 
 
 class CompilationError(Exception):
@@ -21,7 +20,6 @@ class Entry:
 @dataclass
 class Compilation:
     volume: str = "DATA"
-    udf: str | None = None
     entries: list = field(default_factory=list)
 
     def add(self, path):
@@ -52,7 +50,7 @@ class Compilation:
         return [f"{e.source}=/{e.target}" for e in self.entries]
 
     def save(self, path):
-        data = {"version": 1, "volume": self.volume, "udf": self.udf,
+        data = {"version": 2, "volume": self.volume,
                 "entries": [vars(e) for e in self.entries]}
         temporary = f"{path}.part"
         with open(temporary, "w", encoding="utf-8") as file:
@@ -64,11 +62,12 @@ class Compilation:
         try:
             with open(path, encoding="utf-8") as file:
                 data = json.load(file)
-            if data["version"] != 1:
+            # Version 1 also stored a file system; the disc decides that now.
+            if data["version"] not in (1, 2):
                 raise CompilationError(f"{path}: made by a newer gPyro")
             entries = [Entry(e["source"], e["target"]) for e in data["entries"]]
-            result = cls(data["volume"], data["udf"], entries)
-            if (not isinstance(result.volume, str) or result.udf not in UDF_VERSIONS
+            result = cls(data["volume"], entries)
+            if (not isinstance(result.volume, str)
                     or not all(_valid(e) for e in entries)
                     or len({e.target for e in entries}) < len(entries)):
                 raise ValueError("bad value")

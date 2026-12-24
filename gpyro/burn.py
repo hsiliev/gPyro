@@ -4,6 +4,10 @@ from gi.repository import GLib, Gtk
 
 from gpyro import dialogs, pyro
 
+# The disc formats offered: a name and the UDF version pyro adds for it.
+FORMATS = (("Standard (ISO 9660)", None), ("DVD (UDF 1.02)", "1.02"),
+           ("Blu-ray (UDF 2.50)", "2.50"), ("Newest (UDF 2.60)", "2.60"))
+
 
 class BurnPage(Gtk.Box):
     """Burns either an image file or the files of a compilation."""
@@ -29,24 +33,29 @@ class BurnPage(Gtk.Box):
         self.drive = Gtk.DropDown(hexpand=True)
         self.drive.connect("notify::selected", lambda *_: self._read_disc())
         drive_line.append(self.drive)
-        refresh = Gtk.Button(icon_name="view-refresh-symbolic",
-                             tooltip_text="Look at the drives again")
-        refresh.connect("clicked", lambda *_: self._read_drives())
-        drive_line.append(refresh)
+        self.refresh = Gtk.Button(icon_name="view-refresh-symbolic",
+                                  tooltip_text="Look at the drives again")
+        self.refresh.connect("clicked", lambda *_: self._read_drives())
+        drive_line.append(self.refresh)
         self.options.attach(Gtk.Label(label="Drive", xalign=0), 0, 0, 1, 1)
         self.options.attach(drive_line, 1, 0, 1, 1)
         self.disc = Gtk.Label(xalign=0, wrap=True, selectable=True)
         self.options.attach(self.disc, 1, 1, 1, 1)
+        self.format = self.advice = None
+        self._picked = False  # A format chosen by hand is left alone.
+        self._suggesting = False
+        if "files" in source:
+            self._add_format_choice()
         self.speed = Gtk.SpinButton.new_with_range(0, 100000, 100)
         self.speed.set_halign(Gtk.Align.START)
         self.options.attach(Gtk.Label(label="Speed (kB/s, 0 = automatic)", xalign=0),
-                            0, 2, 1, 1)
-        self.options.attach(self.speed, 1, 2, 1, 1)
+                            0, 4, 1, 1)
+        self.options.attach(self.speed, 1, 4, 1, 1)
         self.verify = Gtk.CheckButton(label="Verify after writing", active=True)
         self.simulate = Gtk.CheckButton(label="Test write with the laser off "
                                               "(CD, DVD-R, DVD-RW)")
         self.keep_open = Gtk.CheckButton(label="Leave the disc open for more files")
-        for row, check in enumerate((self.verify, self.simulate, self.keep_open), 3):
+        for row, check in enumerate((self.verify, self.simulate, self.keep_open), 5):
             self.options.attach(check, 1, row, 1, 1)
         self.append(self.options)
 
@@ -72,6 +81,51 @@ class BurnPage(Gtk.Box):
         self.append(buttons)
 
         self._read_drives()
+
+    def _add_format_choice(self):
+        self.format = Gtk.DropDown.new_from_strings([name for name, _ in FORMATS])
+        self.format.set_halign(Gtk.Align.START)
+        self.format.set_tooltip_text(
+            "Chosen to suit the disc. The UDF formats add a UDF file system "
+            "beside ISO 9660, over the same files.")
+        self.format.connect("notify::selected", self._on_format)
+        self.advice = Gtk.Label(xalign=0, wrap=True)
+        self.advice.add_css_class("dim-label")
+        self.options.attach(Gtk.Label(label="Disc format", xalign=0), 0, 2, 1, 1)
+        self.options.attach(self.format, 1, 2, 1, 1)
+        self.options.attach(self.advice, 1, 3, 1, 1)
+
+    def _udf(self):
+        return FORMATS[self.format.get_selected()][1]
+
+    def _on_format(self, *_):
+        if not self._suggesting:
+            self._picked = True
+        self._advise()
+
+    def _suggest_format(self):
+        if not self.format or self._picked:
+            return
+        best = pyro.best_udf(self.disc.get_label())
+        self._suggesting = True
+        self.format.set_selected([udf for _, udf in FORMATS].index(best))
+        self._suggesting = False
+
+    def _advise(self):
+        if not self.format:
+            return
+        info = self.disc.get_label()
+        disc = info.split(",")[0]
+        if not info.startswith(("CD", "DVD", "BD-")):
+            text = ""
+        elif disc.startswith("CD") and self._udf():
+            text = f"A {disc} needs no UDF: Standard is advised."
+        elif self._udf() == pyro.best_udf(info):
+            text = f"Suits the {disc} in the drive."
+        else:
+            text = ""
+        self.advice.set_label(text)
+        self.advice.set_visible(bool(text))
 
     @property
     def busy(self):
@@ -105,19 +159,27 @@ class BurnPage(Gtk.Box):
             self.disc.set_label("")
             return
         self.disc.set_label("Reading the disc…")
+        # The format depends on the disc, so wait for it.
+        self.start.set_sensitive(False)
 
         def done(text):
-            if self._asked_for == device:
+            if self._asked_for == device and not self.busy:
                 self.disc.set_label(text)
+                self._suggest_format()
+                self._advise()
+                self.start.set_sensitive(True)
 
         pyro.disc_info(self.program, device, done)
 
     def _burn(self):
+        source = dict(self.source)
+        if self.format:
+            source["udf"] = self._udf()
         args = pyro.burn_args(
             self._device(), verify=self.verify.get_active(),
             simulate=self.simulate.get_active(),
             keep_open=self.keep_open.get_active(),
-            speed=self.speed.get_value_as_int(), **self.source)
+            speed=self.speed.get_value_as_int(), **source)
         self.log.get_buffer().set_text("")
         try:
             self.job = pyro.Job(self.program, args, self._on_event, self._on_done)

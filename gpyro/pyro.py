@@ -108,6 +108,14 @@ def disc_info(program, device, on_done):
     process.communicate_utf8_async(None, None, finished)
 
 
+def best_udf(info):
+    """The UDF version that suits the disc disc_info() told of, or None."""
+    for kind, version in (("DVD", "1.02"), ("BD-", "2.50")):
+        if info.startswith(kind):
+            return version
+    return None
+
+
 def burn_args(device, *, image=None, files=(), volume=None, udf=None,
               verify=True, simulate=False, keep_open=False, speed=0):
     """The arguments of `pyro burn`, for an image file or else for files."""

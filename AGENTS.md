@@ -43,7 +43,7 @@ a statement that spans several. Those have not been run.
 
 | Term | Meaning |
 |---|---|
-| Compilation | What goes on a data disc: a disc name, a file system choice and entries; saved as `.gpyro` |
+| Compilation | What goes on a data disc: a disc name and entries; saved as `.gpyro` |
 | Entry | One file or folder of this computer (`source`) and its name on the disc (`target`) |
 | Image | A finished disc file (`.iso`, `.img`), written as it is |
 | Job | One running `pyro` command |
@@ -112,13 +112,18 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 `.gpyro` files are JSON:
 
 ```json
-{"version": 1, "volume": "DATA", "udf": null,
+{"version": 2, "volume": "DATA",
  "entries": [{"source": "/home/me/photos", "target": "photos"}]}
 ```
 
-`udf` is `null`, `"1.02"`, `"2.50"` or `"2.60"`. Every target is a name in the
-root folder of the disc. A change of the format needs a new `version`, and old
-files should still load.
+Every target is a name in the root folder of the disc. A change of the format needs a new
+`version`, and old files should still load: version 1 also had `udf`, which is ignored.
+
+## Disc format
+
+The burn page, not the compilation, chooses the file system, from the disc that
+`pyro info` reports: CD gets ISO 9660 alone, DVD adds UDF 1.02, Blu-ray adds UDF 2.50.
+A choice made by hand is kept. Burn is disabled until the disc has been read.
 
 ## Packaging
 

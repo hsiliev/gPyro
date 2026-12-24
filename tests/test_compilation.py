@@ -15,12 +15,18 @@ class CompilationTest(unittest.TestCase):
             file.write("abc")
 
     def test_saved_and_loaded(self):
-        compilation = Compilation("BACKUP", "2.50")
+        compilation = Compilation("BACKUP")
         compilation.add(self.file)
         path = os.path.join(self.folder, "c.gpyro")
         compilation.save(path)
         self.assertEqual(Compilation.load(path), compilation)
         self.assertEqual(compilation.arguments(), [f"{self.file}=/a.txt"])
+
+    def test_a_version_1_file_loads_without_its_file_system(self):
+        path = os.path.join(self.folder, "old.gpyro")
+        with open(path, "w") as file:
+            file.write('{"version":1,"volume":"OLD","udf":"2.50","entries":[]}')
+        self.assertEqual(Compilation.load(path), Compilation("OLD"))
 
     def test_a_link_adds_what_it_points_to_under_its_own_name(self):
         link = os.path.join(self.folder, "link")
@@ -45,8 +51,7 @@ class CompilationTest(unittest.TestCase):
     def test_bad_files_are_refused(self):
         path = os.path.join(self.folder, "bad.gpyro")
         for text in (
-            "nonsense", "[]", '{"version": 2}',
-            '{"version":1,"volume":"V","udf":"9","entries":[]}',
+            "nonsense", "[]", '{"version": 2}', '{"version": 3}',
             '{"version":1,"volume":"V","udf":null,'
             '"entries":[{"source":"--yes","target":"a"}]}',
             '{"version":1,"volume":"V","udf":null,"entries":['

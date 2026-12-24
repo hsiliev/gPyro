@@ -35,7 +35,8 @@ Needs the system packages `python3-gi` and `gir1.2-gtk-4.0`. gPyro uses the
 gPyro opens on a start screen with three choices:
 
 - **New data disk**: add files and folders (buttons or drag and drop), name the
-  disc, choose its format (Standard, or with UDF for DVD or Blu-ray), then burn or save the compilation.
+  disc, then burn or save the compilation. On the burn screen the disc format
+  is chosen to suit the disc in the drive; you can change it.
 - **Load compilation**: open a saved `.gpyro` file.
 - **Burn image**: write an `.iso` or `.img` file.
 

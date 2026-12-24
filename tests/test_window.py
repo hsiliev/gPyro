@@ -204,6 +204,16 @@ class WindowTest(unittest.TestCase):
         Compilation("SAVED").save(path)
         return path
 
+    def test_the_menu_keeps_about_and_quit_apart(self):
+        menu = self.window.menu_button.get_menu_model()
+        sections = []
+        for i in range(menu.get_n_items()):
+            part = menu.get_item_link(i, Gio.MENU_LINK_SECTION)
+            sections.append([part.get_item_attribute_value(j, "label").get_string()
+                             for j in range(part.get_n_items())])
+        self.assertEqual(sections,
+                         [["New", "Open…"], ["About gPyro"], ["Quit"]])
+
     def test_it_starts_with_an_empty_compilation(self):
         self.assertIsInstance(self.window.page, EditorPage)
         self.assertEqual(self.names(self.window.page), [])

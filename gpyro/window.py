@@ -16,21 +16,28 @@ class MainWindow(Gtk.ApplicationWindow):
         super().__init__(title="gPyro", default_width=800, default_height=600, **kwargs)
         self.program = program or pyro.find_program()
 
-        menu = Gio.Menu()
+        files = Gio.Menu()
         for name, label, callback in (("new", "New", self.new_compilation),
                                       ("open", "Open…", self.open)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda *_, f=callback: f())
             self.add_action(action)
-            menu.append(label, f"win.{name}")
-        menu.append("About gPyro", "app.about")
-        menu.append("Quit", "app.quit")
+            files.append(label, f"win.{name}")
+        # A line is drawn between sections.
+        menu = Gio.Menu()
+        menu.append_section(None, files)
+        for label, action in (("About gPyro", "app.about"), ("Quit", "app.quit")):
+            section = Gio.Menu()
+            section.append(label, action)
+            menu.append_section(None, section)
 
         header = Gtk.HeaderBar()
         self.back = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
         self.back.connect("clicked", lambda *_: self.go_back())
         header.pack_start(self.back)
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
+        self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
+                                          menu_model=menu)
+        header.pack_end(self.menu_button)
         self.set_titlebar(header)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)

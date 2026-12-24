@@ -249,7 +249,10 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(self.editor().list_button.get_active())
 
     def test_removing_from_a_saved_compilation_is_a_change_to_save(self):
-        self.window.open_file(self.saved("c.gpyro"))
+        compilation = Compilation()
+        compilation.add(self.file("a.txt"))
+        compilation.save(self.path("full.gpyro"))
+        self.window.open_file(self.path("full.gpyro"))
         editor = self.window.page
         self.assertFalse(editor.dirty)
         editor.selection.select_item(0, True)

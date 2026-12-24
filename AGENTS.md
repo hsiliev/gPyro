@@ -56,8 +56,7 @@ a statement that spans several. Those have not been run.
 |---|---|
 | `main.py` | Entry point |
 | `gpyro/app.py` | `Gtk.Application`, menu actions, icon |
-| `gpyro/window.py` | Main window: a stack of pages, back button, unsaved and busy guards |
-| `gpyro/start.py` | First screen: New, Load, and drag and drop (what a drop does: `window.open_dropped`) |
+| `gpyro/window.py` | Main window: the compilation with the burn page over it; menu New and Open; unsaved and busy guards; what a drop on an empty compilation does (`open_dropped`) |
 | `gpyro/editor.py` | Files and folders of a data disc |
 | `gpyro/tree.py` | The rows of the editor's tree. Only top rows are entries and can be removed; what is below a folder is read from disk when it is opened |
 | `gpyro/burn.py` | Drive, then proposed settings, progress of a burn |

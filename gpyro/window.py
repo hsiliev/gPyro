@@ -7,17 +7,22 @@ from gpyro.burn import BurnPage
 from gpyro.compilation import (IMAGE_SUFFIXES, SUFFIX, Compilation,
                                CompilationError, is_image)
 from gpyro.editor import EditorPage
-from gpyro.start import StartPage
 
 
 class MainWindow(Gtk.ApplicationWindow):
-    """A stack of pages: start, then the editor and/or the burn page."""
+    """The compilation, with the burn page over it when burning."""
 
     def __init__(self, program=None, **kwargs):
         super().__init__(title="gPyro", default_width=800, default_height=600, **kwargs)
         self.program = program or pyro.find_program()
 
         menu = Gio.Menu()
+        for name, label, callback in (("new", "New", self.new_compilation),
+                                      ("open", "Open…", self.open)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda *_, f=callback: f())
+            self.add_action(action)
+            menu.append(label, f"win.{name}")
         menu.append("About gPyro", "app.about")
         menu.append("Quit", "app.quit")
 
@@ -29,10 +34,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.set_titlebar(header)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-        self.start_page = StartPage(self.new_disc, self.load, self.open_dropped)
-        self.stack.add_child(self.start_page)
+        root = EditorPage(self)
+        self.stack.add_child(root)
         self.set_child(self.stack)
-        self.pages = [self.start_page]
+        self.pages = [root]
         self.back.set_visible(False)
         self.connect("close-request", self._on_close_request)
 
@@ -40,11 +45,11 @@ class MainWindow(Gtk.ApplicationWindow):
     def page(self):
         return self.pages[-1]
 
-    def new_disc(self):
-        self._push(EditorPage(self))
+    def new_compilation(self):
+        self._unless_unsaved(lambda: self._replace(EditorPage(self)))
 
-    def load(self):
-        dialog = dialogs.file_dialog("Load", "Compilations and disc images",
+    def open(self):
+        dialog = dialogs.file_dialog("Open", "Compilations and disc images",
                                      [SUFFIX, *IMAGE_SUFFIXES])
         dialogs.choose(dialog.open, dialog.open_finish, self,
                        lambda file: self.open_file(file.get_path()))
@@ -52,17 +57,17 @@ class MainWindow(Gtk.ApplicationWindow):
     def open_file(self, path):
         """An image is to be burned; anything else is taken for a compilation."""
         if is_image(path):
+            self._to_compilation()
             self.show_burn(image=path)
         else:
             self.open_compilation(path)
 
     def open_dropped(self, paths):
-        """One compilation or image is opened; other files make a new disc."""
+        """Dropped on an empty compilation: one compilation or image is opened."""
         only = paths[0] if len(paths) == 1 else ""
         if is_image(only) or (only.endswith(SUFFIX) and os.path.isfile(only)):
             self.open_file(only)
         else:
-            self.new_disc()
             self.page.add_paths(paths)
 
     def open_compilation(self, path):
@@ -71,7 +76,8 @@ class MainWindow(Gtk.ApplicationWindow):
         except CompilationError as error:
             dialogs.error(self, "Cannot load the compilation", str(error))
             return
-        self._push(EditorPage(self, compilation, path))
+        self._unless_unsaved(
+            lambda: self._replace(EditorPage(self, compilation, path)))
 
     def show_burn(self, **source):
         self._push(BurnPage(self, self.program, **source))
@@ -79,10 +85,28 @@ class MainWindow(Gtk.ApplicationWindow):
     def set_busy(self, busy):
         """While burning there is no leaving the page."""
         self.back.set_sensitive(not busy)
+        for name in ("new", "open"):
+            self.lookup_action(name).set_enabled(not busy)
 
     def go_back(self):
+        """Leave the burn page."""
         if len(self.pages) > 1:
-            self._unless_unsaved(self.page, self._pop)
+            page = self.pages.pop()
+            self.stack.set_visible_child(self.page)
+            self.stack.remove(page)
+            self.back.set_visible(False)
+
+    def _to_compilation(self):
+        while len(self.pages) > 1:
+            self.go_back()
+
+    def _replace(self, editor):
+        """Put another compilation in place of the one there is."""
+        self._to_compilation()
+        old, self.pages[0] = self.pages[0], editor
+        self.stack.add_child(editor)
+        self.stack.set_visible_child(editor)
+        self.stack.remove(old)
 
     def _push(self, page):
         self.stack.add_child(page)
@@ -90,14 +114,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.pages.append(page)
         self.back.set_visible(True)
 
-    def _pop(self):
-        page = self.pages.pop()
-        self.stack.set_visible_child(self.page)
-        self.stack.remove(page)
-        self.back.set_visible(len(self.pages) > 1)
-
-    def _unless_unsaved(self, page, proceed):
-        if not (isinstance(page, EditorPage) and page.dirty):
+    def _unless_unsaved(self, proceed):
+        if not self.pages[0].dirty:
             proceed()
             return
         dialogs.confirm(self, "Discard the changes?",
@@ -110,9 +128,7 @@ class MainWindow(Gtk.ApplicationWindow):
             dialogs.error(self, "A burn is running",
                           "Wait for it to finish, or cancel it first.")
             return True
-        dirty = next((p for p in self.pages
-                      if isinstance(p, EditorPage) and p.dirty), None)
-        if dirty:
-            self._unless_unsaved(dirty, self.destroy)
+        if self.pages[0].dirty:
+            self._unless_unsaved(self.destroy)
             return True
         return False

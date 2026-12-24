@@ -25,9 +25,7 @@ def snap(window, path):
 
 def steps(window, out, data):
     yield
-    snap(window, f"{out}/start.png")
-    window.new_disc()
-    yield
+    snap(window, f"{out}/empty.png")
     window.page.add_paths([f"{data}/Holiday photos", f"{data}/notes.txt"])
     yield
     snap(window, f"{out}/editor.png")

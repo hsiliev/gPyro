@@ -71,11 +71,19 @@ class EditorPage(Gtk.Box):
         view = Gtk.ListView.new(self.selection, factory)
         self.drop_area = Gtk.Overlay(child=Gtk.ScrolledWindow(
             child=view, vexpand=True, has_frame=True))
-        self.hint = Gtk.Label(label="Add files and folders, or drop them here",
-                              can_target=False)
+        self.hint = Gtk.Label(
+            label="Add files and folders, or drop them here.\n"
+                  "A compilation or disc image dropped here is opened.",
+            justify=Gtk.Justification.CENTER, can_target=False)
         self.drop_area.add_overlay(self.hint)
-        dialogs.accept_files(self.drop_area, self.add_paths)
+        dialogs.accept_files(self.drop_area, self._on_drop)
         return self.drop_area
+
+    def _on_drop(self, paths):
+        if self.compilation.entries:
+            self.add_paths(paths)
+        else:
+            self.window.open_dropped(paths)
 
     def add_paths(self, paths):
         entries, errors = [], []

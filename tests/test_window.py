@@ -17,6 +17,7 @@ from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 from gpyro import burn, dialogs  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
+from gpyro.editor import EditorPage  # noqa: E402
 from gpyro.tree import TreeLine  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
 
@@ -113,8 +114,16 @@ class WindowTest(unittest.TestCase):
         return self.path(name)
 
     def editor(self):
-        self.window.new_disc()
+        """An empty compilation, whatever was there."""
+        while len(self.window.pages) > 1:
+            self.window.go_back()
+        self.window.page.dirty = False
+        self.window.lookup_action("new").activate(None)
         return self.window.page
+
+    def open_from_menu(self, path):
+        self.picked = [Gio.File.new_for_path(path)]
+        self.window.lookup_action("open").activate(None)
 
     def names(self, editor):
         return [e.target for e in editor.compilation.entries]
@@ -195,43 +204,57 @@ class WindowTest(unittest.TestCase):
         Compilation("SAVED").save(path)
         return path
 
-    def test_new_starts_a_compilation(self):
-        new, _ = self.window.start_page.buttons
-        new.emit("clicked")
-        self.assertEqual(self.window.page.volume.get_text(), "DATA")
+    def test_it_starts_with_an_empty_compilation(self):
+        self.assertIsInstance(self.window.page, EditorPage)
+        self.assertEqual(self.names(self.window.page), [])
+        self.assertFalse(self.window.back.get_visible())
 
-    def test_load_opens_a_compilation_or_an_image(self):
-        _, load = self.window.start_page.buttons
-        self.picked = [Gio.File.new_for_path(self.saved("c.gpyro"))]
-        load.emit("clicked")
+    def test_open_in_the_menu_takes_a_compilation_or_an_image(self):
+        self.open_from_menu(self.saved("c.gpyro"))
         self.assertEqual(self.window.page.volume.get_text(), "SAVED")
-        self.window.go_back()
-        self.picked = [Gio.File.new_for_path(self.file("a.ISO"))]
-        load.emit("clicked")
+        self.open_from_menu(self.file("a.ISO"))
         self.assertIsInstance(self.window.page, BurnPage)
+        # From the burn page, another compilation can be opened.
+        self.open_from_menu(self.saved("d.gpyro"))
+        self.assertIsInstance(self.window.page, EditorPage)
+        self.assertEqual(len(self.window.pages), 1)
 
-    def test_dropped_files_and_folders_start_a_compilation(self):
+    def test_new_and_open_ask_before_unsaved_changes_are_lost(self):
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt")])
+        self.yes = False
+        self.window.lookup_action("new").activate(None)
+        self.open_from_menu(self.saved("c.gpyro"))
+        wait_until(lambda: len(self.asked) == 2)
+        GLib.MainContext.default().iteration(False)
+        self.assertIs(self.window.page, editor)
+        self.yes = True
+        self.window.lookup_action("new").activate(None)
+        wait_until(lambda: self.window.page is not editor)
+        self.assertEqual(self.names(self.window.page), [])
+
+    def test_files_and_folders_dropped_on_an_empty_compilation_are_added(self):
         os.mkdir(self.path("photos.iso"))  # a folder, whatever its name
         for names in (["photos.iso"], ["a.txt"], ["b.iso", "c.gpyro"]):
             paths = [self.path(n) if n == "photos.iso" else self.file(n)
                      for n in names]
-            drop(self.window.start_page, *paths)
+            editor = self.editor()
+            drop(editor.drop_area, *paths)
             self.assertEqual(self.names(self.window.page), names)
-            self.window.go_back()
-            wait_until(lambda: self.window.page is self.window.start_page)
 
-    def test_a_dropped_compilation_is_loaded(self):
-        drop(self.window.start_page, self.saved("c.gpyro"))
+    def test_a_compilation_dropped_on_an_empty_one_is_opened(self):
+        drop(self.window.page.drop_area, self.saved("c.gpyro"))
         self.assertEqual(self.window.page.volume.get_text(), "SAVED")
 
-    def test_a_dropped_image_goes_to_the_burn_page_unwritten(self):
-        drop(self.window.start_page, self.file("a.img"))
+    def test_an_image_dropped_on_an_empty_compilation_goes_to_the_burn_page(self):
+        drop(self.window.page.drop_area, self.file("a.img"))
         self.assertIsInstance(self.window.page, BurnPage)
         self.assertFalse(self.window.page.busy)
 
-    def test_files_dropped_on_the_editor_are_added(self):
+    def test_an_image_dropped_among_files_is_one_of_them(self):
         editor = self.editor()
-        drop(editor.drop_area, self.file("a.txt"), self.file("b.iso"))
+        drop(editor.drop_area, self.file("a.txt"))
+        drop(editor.drop_area, self.file("b.iso"))
         self.assertEqual(self.names(editor), ["a.txt", "b.iso"])
 
     def test_a_bad_compilation_is_said(self):
@@ -313,18 +336,12 @@ class WindowTest(unittest.TestCase):
             editor.save()
         self.assertEqual(names, ["DATA.gpyro", "compilation.gpyro"])
 
-    def test_leaving_unsaved_changes_asks(self):
+    def test_closing_with_unsaved_changes_asks(self):
         editor = self.editor()
         editor.add_paths([self.file("a.txt")])
         self.yes = False
-        self.window.go_back()
-        self.window.emit("close-request")
-        wait_until(lambda: len(self.asked) == 2)
-        GLib.MainContext.default().iteration(False)
-        self.assertIs(self.window.page, editor)
-        self.yes = True
-        self.window.go_back()
-        wait_until(lambda: self.window.page is self.window.start_page)
+        self.assertTrue(self.window.emit("close-request"))
+        wait_until(lambda: self.asked)
 
     def burn(self):
         self.window.show_burn(image=self.file("a.iso"))
@@ -342,6 +359,8 @@ class WindowTest(unittest.TestCase):
             self.assertTrue(self.window.emit("close-request"))  # refused
             self.assertEqual(self.errors[-1][0], "A burn is running")
             self.assertFalse(self.window.back.get_sensitive())
+            for name in ("new", "open"):
+                self.assertFalse(self.window.lookup_action(name).get_enabled())
             wait_until(lambda: not page.busy)
             self.assertIn(said, page.status.get_label())
             if status == 0:

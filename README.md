@@ -32,16 +32,15 @@ Needs the system packages `python3-gi` and `gir1.2-gtk-4.0`. gPyro uses the
 
 ## How it works
 
-gPyro opens on a start screen with two choices:
+gPyro opens with an empty data disc. Add files and folders (buttons or drag and
+drop); they are shown as the tree the disc will have. Name the disc, then burn
+or save the compilation. On the burn screen the disc format is chosen to suit
+the disc in the drive; you can change it.
 
-- **New**: start a data disc. Add files and folders (buttons or drag and drop);
-  they are shown as the tree the disc will have. Name the disc, then burn or save the compilation. On the burn screen the disc
-  format is chosen to suit the disc in the drive; you can change it.
-- **Load**: open a saved `.gpyro` compilation, or an `.iso` or `.img` image to
-  burn.
-
-You can also drop on the start screen: files and folders start a new
-compilation, a compilation is loaded, and an image goes to the burn screen.
+The menu has **New** (Ctrl+N) and **Open…** (Ctrl+O), which opens a saved
+`.gpyro` compilation, or an `.iso` or `.img` image to burn. A compilation or
+image dropped on an empty disc is opened the same way; once the disc has files,
+what you drop is added to it.
 
 Burning starts with the drive (chosen for you if there is only one). gPyro looks
 at the disc and, if it can take the job, proposes the settings; if it cannot, it

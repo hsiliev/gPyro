@@ -5,7 +5,7 @@ import threading
 
 from gi.repository import Gio, GLib, Gtk
 
-from gpyro import dialogs, tree
+from gpyro import dialogs, grid, tree
 from gpyro.compilation import SUFFIX, Compilation, CompilationError, size_of
 
 
@@ -41,7 +41,8 @@ class EditorPage(Gtk.Box):
         self.remove = button
         self.remove.set_tooltip_text("Removes what you added, not parts of it")
         self.append(tools)
-        self.append(self._tree())
+        self.append(self._views())
+        tools.append(self._switch())
 
         bottom = Gtk.Box(spacing=8)
         self.total = Gtk.Label(xalign=0, hexpand=True)
@@ -54,9 +55,24 @@ class EditorPage(Gtk.Box):
 
         self._add_nodes(self.compilation.entries)
 
-    def _tree(self):
-        """The files of the disc, in a tree; files can be dropped on it."""
+    def _views(self):
+        """The files of the disc, as a list or as tiles; files can be dropped on it."""
         self.top = Gio.ListStore.new(tree.Node)  # what the user added
+        self.views = Gtk.Stack()
+        self.views.add_child(self._tree())
+        self.grid = grid.Grid(self.top, self._allow_remove)
+        self.views.add_child(self.grid)
+        frame = Gtk.Frame(child=self.views, vexpand=True)
+        self.drop_area = Gtk.Overlay(child=frame)
+        self.hint = Gtk.Label(
+            label="Add files and folders, or drop them here.\n"
+                  "A compilation or disc image dropped here is opened.",
+            justify=Gtk.Justification.CENTER, can_target=False)
+        self.drop_area.add_overlay(self.hint)
+        dialogs.accept_files(self.drop_area, self._on_drop)
+        return self.drop_area
+
+    def _tree(self):
         model = Gtk.TreeListModel.new(self.top, False, False, tree.children)
         self.selection = Gtk.MultiSelection.new(model)
         self.selection.connect("selection-changed", lambda *_: self._allow_remove())
@@ -66,15 +82,30 @@ class EditorPage(Gtk.Box):
         factory.connect("bind", lambda _, item: item.get_child().show_row(item.get_item()))
         factory.connect("unbind", lambda _, item: item.get_child().forget_row())
         view = Gtk.ListView.new(self.selection, factory)
-        self.drop_area = Gtk.Overlay(child=Gtk.ScrolledWindow(
-            child=view, vexpand=True, has_frame=True))
-        self.hint = Gtk.Label(
-            label="Add files and folders, or drop them here.\n"
-                  "A compilation or disc image dropped here is opened.",
-            justify=Gtk.Justification.CENTER, can_target=False)
-        self.drop_area.add_overlay(self.hint)
-        dialogs.accept_files(self.drop_area, self._on_drop)
-        return self.drop_area
+        self.list_scroll = Gtk.ScrolledWindow(child=view, vexpand=True)
+        return self.list_scroll
+
+    def _switch(self):
+        """The two buttons that say how the files are shown."""
+        box = Gtk.Box(halign=Gtk.Align.END, hexpand=True)
+        box.add_css_class("linked")
+        self.grid_button = Gtk.ToggleButton(icon_name="view-grid-symbolic",
+                                            tooltip_text="Icon view")
+        self.list_button = Gtk.ToggleButton(icon_name="view-list-symbolic",
+                                            tooltip_text="List view",
+                                            group=self.grid_button)
+        self.grid_button.connect("toggled", self._on_view)
+        box.append(self.grid_button)
+        box.append(self.list_button)
+        (self.grid_button if self.window.grid_view else self.list_button).set_active(True)
+        self._on_view(self.grid_button)
+        return box
+
+    def _on_view(self, button):
+        self.window.grid_view = button.get_active()
+        self.views.set_visible_child(
+            self.grid if self.window.grid_view else self.list_scroll)
+        self._allow_remove()
 
     def _on_drop(self, paths):
         if self.compilation.entries:
@@ -136,11 +167,13 @@ class EditorPage(Gtk.Box):
         self.add_paths([f.get_path() for f in files if f.get_path()])
 
     def _selected(self):
-        """The top rows that are selected: only those can be removed."""
-        model = self.selection
-        rows = (model.get_item(i) for i in range(model.get_n_items())
-                if model.is_selected(i))
-        return [row.get_item() for row in rows if row.get_item().entry]
+        """What is selected in the view shown, of what can be removed."""
+        model = self.grid.selection if self.window.grid_view else self.selection
+        items = (model.get_item(i) for i in range(model.get_n_items())
+                 if model.is_selected(i))
+        nodes = (item if self.window.grid_view else item.get_item()
+                 for item in items)
+        return [node for node in nodes if node.entry]
 
     def _allow_remove(self):
         self.remove.set_sensitive(bool(self._selected()))
@@ -150,6 +183,7 @@ class EditorPage(Gtk.Box):
             self.compilation.entries.remove(node.entry)
             self.top.remove(self.top.find(node)[1])
             self.dirty = True
+        self.grid.home()
         self._allow_remove()
         self._show_total()
 
@@ -171,6 +205,7 @@ class EditorPage(Gtk.Box):
             row = self.selection.get_model().get_child_row(self.top.get_n_items() - 1)
             row.set_expanded(True)
             self.measure(node)
+        self.grid.home()
         self._allow_remove()
         self._show_total()
 

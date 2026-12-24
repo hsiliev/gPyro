@@ -18,6 +18,7 @@ from gpyro import burn, dialogs  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
 from gpyro.editor import EditorPage  # noqa: E402
+from gpyro.grid import Tile  # noqa: E402
 from gpyro.tree import TreeLine  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
 
@@ -179,6 +180,81 @@ class WindowTest(unittest.TestCase):
         line.show_row(net)
         wait_until(lambda: line.size.get_label() == "5 bytes")
         line.forget_row()
+
+    def tiles(self, editor):
+        model = editor.grid.selection
+        return [model.get_item(i).name for i in range(model.get_n_items())]
+
+    def grid_of_drivers(self):
+        editor = self.editor()
+        editor.add_paths([self.folder_of_drivers()])
+        editor.grid_button.set_active(True)
+        return editor
+
+    def test_the_grid_shows_one_folder_at_a_time(self):
+        editor = self.grid_of_drivers()
+        self.assertIs(editor.views.get_visible_child(), editor.grid)
+        self.assertEqual(self.tiles(editor), ["Drivers"])
+        self.assertFalse(editor.grid.bar.get_visible())
+        editor.grid.view.emit("activate", 0)
+        self.assertEqual(self.tiles(editor), ["net", "readme.txt", "shortcut"])
+        editor.grid.view.emit("activate", 1)  # a file is not gone into
+        editor.grid.view.emit("activate", 0)
+        self.assertEqual((self.tiles(editor), editor.grid.where.get_label()),
+                         (["eth.bin"], "Drivers / net"))
+        editor.grid.up.emit("clicked")
+        self.assertEqual(editor.grid.where.get_label(), "Drivers")
+        editor.grid.up.emit("clicked")
+        self.assertEqual(self.tiles(editor), ["Drivers"])
+        self.assertFalse(editor.grid.bar.get_visible())
+
+    def test_a_tile_says_what_it_is(self):
+        editor = self.grid_of_drivers()
+        tile = Tile()
+        tile.show_node(editor.grid.selection.get_item(0))
+        self.assertEqual((tile.name.get_label(), tile.icon.get_icon_name(),
+                          tile.get_tooltip_text()),
+                         ("Drivers", "folder", self.path("Drivers")))
+        editor.grid.view.emit("activate", 0)
+        tile.show_node(editor.grid.selection.get_item(1))
+        self.assertIn("text-plain", tile.icon.get_gicon().get_names())
+        self.assertIsNone(tile.get_tooltip_text())
+        tile.show_node(editor.grid.selection.get_item(2))
+        self.assertEqual(tile.icon.get_icon_name(), "emblem-symbolic-link")
+
+    def test_remove_works_on_what_was_added_in_the_grid_too(self):
+        editor = self.grid_of_drivers()
+        editor.grid.selection.select_item(0, True)
+        self.assertTrue(editor.remove.get_sensitive())
+        editor.grid.view.emit("activate", 0)
+        editor.grid.selection.select_item(0, True)
+        self.assertFalse(editor.remove.get_sensitive())
+        editor.grid.up.emit("clicked")
+        editor.grid.selection.select_item(0, True)
+        editor.remove.emit("clicked")
+        self.assertEqual((self.names(editor), self.tiles(editor)), ([], []))
+
+    def test_what_is_added_shows_in_the_grid_at_once(self):
+        editor = self.grid_of_drivers()
+        editor.grid.view.emit("activate", 0)
+        editor.add_paths([self.file("a.txt")])
+        self.assertEqual(self.tiles(editor), ["Drivers", "a.txt"])
+
+    def test_the_view_chosen_stays_for_the_next_compilation(self):
+        self.grid_of_drivers()
+        editor = self.editor()
+        self.assertTrue(editor.grid_button.get_active())
+        editor.list_button.set_active(True)
+        self.assertIsNot(editor.views.get_visible_child(), editor.grid)
+        self.assertTrue(self.editor().list_button.get_active())
+
+    def test_removing_from_a_saved_compilation_is_a_change_to_save(self):
+        self.window.open_file(self.saved("c.gpyro"))
+        editor = self.window.page
+        self.assertFalse(editor.dirty)
+        editor.selection.select_item(0, True)
+        editor.remove.emit("clicked")
+        self.assertTrue(editor.dirty)
 
     def test_adding_more_leaves_open_folders_open(self):
         editor = self.editor()

@@ -33,7 +33,8 @@ Needs the system packages `python3-gi` and `gir1.2-gtk-4.0`. gPyro uses the
 ## How it works
 
 gPyro opens with an empty data disc. Add files and folders (buttons or drag and
-drop); they are shown as the tree the disc will have. Name the disc, then burn
+drop); they are shown as the tree the disc will have, or, with the buttons above it, as
+icons, one folder at a time (double-click a folder to go into it). Name the disc, then burn
 or save the compilation. On the burn screen the disc format is chosen to suit
 the disc in the drive; you can change it.
 

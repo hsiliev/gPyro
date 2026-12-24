@@ -29,6 +29,13 @@ def steps(window, out, data):
     window.page.add_paths([f"{data}/Holiday photos", f"{data}/notes.txt"])
     yield
     snap(window, f"{out}/editor.png")
+    window.page.grid_button.set_active(True)
+    yield
+    snap(window, f"{out}/grid.png")
+    window.page.grid.view.emit("activate", 0)
+    yield
+    snap(window, f"{out}/inside.png")
+    window.page.list_button.set_active(True)
     window.page.dirty = False
     window.destroy()
 

@@ -179,7 +179,7 @@ class WindowTest(unittest.TestCase):
         editor.udf.set_selected(2)
         self.assertTrue(editor.dirty)
         self.assertEqual(editor.udf.get_selected_item().get_string(),
-                         "ISO 9660 + UDF 2.50")
+                         "Blu-ray (UDF 2.50)")
         self.save_as(editor, "two.gpyro")
         saved = Compilation.load(self.path("two.gpyro"))
         self.assertEqual((saved.volume, saved.udf), ("PHOTOS", "2.50"))

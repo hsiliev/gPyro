@@ -9,6 +9,10 @@ from gpyro import dialogs
 from gpyro.compilation import (SUFFIX, UDF_VERSIONS, Compilation,
                                CompilationError, size_of)
 
+# The choices for UDF_VERSIONS, in its order.
+FORMATS = ("Standard (ISO 9660)", "DVD (UDF 1.02)", "Blu-ray (UDF 2.50)",
+           "Newest (UDF 2.60)")
+
 
 class EditorPage(Gtk.Box):
     def __init__(self, window, compilation=None, path=None):
@@ -27,9 +31,11 @@ class EditorPage(Gtk.Box):
                                 hexpand=True)
         self.volume.connect("changed", self._on_volume)
         top.append(self.volume)
-        top.append(Gtk.Label(label="File system"))
-        self.udf = Gtk.DropDown.new_from_strings(
-            ["ISO 9660"] + [f"ISO 9660 + UDF {v}" for v in UDF_VERSIONS[1:]])
+        top.append(Gtk.Label(label="Disc format"))
+        self.udf = Gtk.DropDown.new_from_strings(FORMATS)
+        self.udf.set_tooltip_text(
+            "Standard suits most data discs. The others add a UDF file system "
+            "beside ISO 9660, over the same files.")
         self.udf.set_selected(UDF_VERSIONS.index(self.compilation.udf))
         self.udf.connect("notify::selected", self._on_udf)
         top.append(self.udf)

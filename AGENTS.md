@@ -1,0 +1,120 @@
+# AGENTS.md
+
+Notes for AI coding agents (and people) continuing work on gPyro. User-facing docs are in
+`README.md`. This file describes the code as it is; when behaviour changes, update it.
+
+## What it is
+
+A GTK 4 disc burning application for Linux Mint, written in Python: the graphical front end
+of libpyro. It ships as a `.deb`. License: Apache 2.0. The layout follows the owner's sibling
+projects `../gInlay` and `../gatalog` (those use GTK 3; gPyro uses GTK 4).
+
+## Commands
+
+Use the system Python (`/usr/bin/python3`): the GTK bindings come from distro packages
+(`python3-gi`, `gir1.2-gtk-4.0`).
+
+    ./main.py                                                 # run
+    PYTHONPATH=. /usr/bin/python3 tests/test_pyro.py          # one test file
+    for t in tests/test_*.py; do PYTHONPATH=. /usr/bin/python3 "$t"; done   # what CI runs
+    PYTHONPATH=. /usr/bin/python3 tests/shot.py /tmp/ui       # screenshots; needs a display
+    packaging/build-deb.sh 0.0.0                              # note: deletes ./build first
+
+Tests use shell scripts in place of `pyro` and touch no drive. One test builds an image with
+the real `pyro` and is skipped without it. The window test is skipped without a display; CI
+runs it under `xvfb-run`.
+
+## Layout
+
+| File | Contents |
+|---|---|
+| `main.py` | Entry point |
+| `gpyro/app.py` | `Gtk.Application`, menu actions, icon |
+| `gpyro/window.py` | Main window: a stack of pages, back button, unsaved and busy guards |
+| `gpyro/start.py` | First screen: New data disk, Load compilation, Burn image |
+| `gpyro/editor.py` | Files and folders of a data disc |
+| `gpyro/burn.py` | Drive, options, progress of a burn |
+| `gpyro/dialogs.py` | Wrappers of the GTK dialogs |
+| `gpyro/compilation.py` | The compilation model and `.gpyro` files |
+| `gpyro/pyro.py` | Runs the `pyro` program and reads what it prints |
+| `gpyro/icons/` | Application icon |
+| `packaging/` | `.deb` build script, control file, desktop entry |
+| `.github/workflows/` | `tests.yml` (push and PR), `release.yml` (a `v*` tag builds the `.deb` and attaches it to a release) |
+| `docs/screenshot.png` | Used by the README; made with `tests/shot.py` |
+
+## Design rules
+
+- **No burning code here.** Drive and disc work belongs in libpyro, a separate repository
+  with its own `AGENTS.md`; read it before changing anything there.
+- **Plain GTK 4**, no libadwaita, no `.ui` files. Lowest GTK is 4.10 (`Gtk.FileDialog`,
+  `Gtk.AlertDialog`): Mint 22 or later.
+- **`compilation.py` has no GTK imports.** Keep it that way.
+- **Keep the GUI responsive**: run `pyro` and walk folders off the main loop (`pyro drives`
+  is the exception, it only reads sysfs). Only touch widgets from the main loop.
+- **Do not write to, blank or format a physical disc** without asking the owner first.
+- Before a hardware test, ask the owner to check the trays: of their drives only the ATAPI
+  iHBS112 closes its tray by itself; the others have to be pushed in.
+
+## libpyro
+
+libpyro (`git@github.com:hsiliev/libpyro.git`, expected at `../libpyro`) is a
+Rust library with the command line tool `pyro`. It talks to drives with its own
+MMC commands. Its README says it is not ready for use.
+
+gPyro runs `pyro` as a separate process, so a crash of the window does not stop
+the writing. It is found as `$PYRO`, else `pyro` on `PATH`, else
+`../libpyro/target/release/pyro` (`cargo build --release` there).
+
+`pyro` has no machine readable output, so `pyro.py` depends on its text. The
+sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
+
+- `drives` prints `DEVICE  VENDOR MODEL FIRMWARE` to stdout; `-d DEV info`
+  prints the drive on the first line, then the disc.
+- `burn` writes everything to stderr. Progress is `\rwriting NN%  buffer NN%`,
+  with no newline.
+- Before destroying data it asks `Type yes to continue:` and reads stdin. gPyro
+  shows the lines before it in a dialog and answers only what the user chose.
+  Do not replace this with `-y`.
+- Errors are lines starting `pyro: `. Exit status: 0 done, 1 failed, 2 wrong
+  usage, 3 written but not verified.
+- SIGINT ends a burn safely and unlocks the tray.
+- Files are passed as `SOURCE=/TARGET`, split at the last `=`, so a target
+  cannot hold `=`.
+
+## Compilation files
+
+`.gpyro` files are JSON:
+
+```json
+{"version": 1, "volume": "DATA", "udf": null,
+ "entries": [{"source": "/home/me/photos", "target": "photos"}]}
+```
+
+`udf` is `null`, `"1.02"`, `"2.50"` or `"2.60"`. Every target is a name in the
+root folder of the disc. A change of the format needs a new `version`, and old
+files should still load.
+
+## Packaging
+
+`packaging/build-deb.sh` makes `gpyro_<version>_all.deb`: the code in `/usr/lib/gpyro`, a
+launcher in `/usr/bin`, the desktop entry and the icon. The version comes from the tag.
+
+**`pyro` is not in the package.** `control` only `Recommends: pyro`, because no `pyro`
+package exists yet (libpyro releases a `.tar.gz` and a `.crate`). Proposed to the owner on
+2026-12-24, not yet approved: libpyro also builds a `pyro` `.deb`, and `gpyro` then
+`Depends` on a matching range of it. The other option was to bundle `pyro` in one `.deb`.
+
+## Current limits and known gaps
+
+- No burn from the application has been made on a real disc.
+- Audio CDs, appending to a disc, blanking and formatting are not offered, though `pyro`
+  can do them.
+- A compilation cannot create, rename or move folders on the disc.
+
+## Conventions
+
+- Keep code compact and dependency-light, matching the surrounding style. Only distribution
+  packages.
+- Add or extend a `tests/test_*.py` script for new logic.
+- Code, icons and text must be original or under a licence compatible with Apache 2.0.
+- Use made-up data in screenshots and tests.

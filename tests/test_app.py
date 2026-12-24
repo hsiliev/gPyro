@@ -3,8 +3,9 @@ import unittest
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
+from gpyro import APP_ID
 from gpyro.app import Application
 
 
@@ -22,6 +23,11 @@ class ApplicationTest(unittest.TestCase):
         app.connect_after("activate", check)
         app.run([])
         self.assertEqual(seen, [("gPyro", True)])
+
+    def test_the_desktop_can_match_the_window_to_the_menu_entry(self):
+        # X11 desktops find the icon by the program name of the window.
+        Application()
+        self.assertEqual(GLib.get_prgname(), APP_ID)
 
 
 if __name__ == "__main__":

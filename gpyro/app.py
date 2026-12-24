@@ -5,7 +5,7 @@ import gi
 
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, Gio, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from gpyro import APP_ID, __version__  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
@@ -13,6 +13,8 @@ from gpyro.window import MainWindow  # noqa: E402
 
 class Application(Gtk.Application):
     def __init__(self):
+        # The window is matched to the .desktop file, and its icon, by this name.
+        GLib.set_prgname(APP_ID)
         super().__init__(application_id=APP_ID)
 
     def do_startup(self):

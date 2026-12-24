@@ -1,5 +1,6 @@
 """The page that collects the files of a data disc."""
 
+import os
 import threading
 
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
@@ -35,9 +36,11 @@ class EditorPage(Gtk.Box):
         self.append(top)
 
         tools = Gtk.Box(spacing=8)
-        for label, callback in (("Add files…", self._add_files),
-                                ("Add folder…", self._add_folders),
-                                ("Remove", self._remove)):
+        for label, callback in (
+                ("Add files…", lambda: self._choose("Add files", "open_multiple")),
+                ("Add folder…", lambda: self._choose("Add folders",
+                                                     "select_multiple_folders")),
+                ("Remove", self._remove)):
             button = Gtk.Button(label=label)
             button.connect("clicked", lambda _, f=callback: f())
             tools.append(button)
@@ -79,27 +82,35 @@ class EditorPage(Gtk.Box):
         if errors:
             dialogs.error(self.window, "Not everything was added", "\n".join(errors))
 
-    def save(self, then=None):
+    def save(self):
         dialog = dialogs.file_dialog("Save compilation", "gPyro compilations",
                                      [f"*{SUFFIX}"])
         dialog.set_initial_name(
             GLib.path_get_basename(self.path) if self.path
             else f"{self.compilation.volume or 'compilation'}{SUFFIX}")
 
-        def chosen(file):
-            path = file.get_path()
-            if not path.endswith(SUFFIX):
-                path += SUFFIX
-            try:
-                self.compilation.save(path)
-            except OSError as error:
-                dialogs.error(self.window, "Cannot save", str(error))
-                return
-            self.path, self.dirty = path, False
-            if then:
-                then()
+        dialogs.choose(dialog.save, dialog.save_finish, self.window,
+                       lambda file: self._save_as(file.get_path()))
 
-        dialogs.choose(dialog.save, dialog.save_finish, self.window, chosen)
+    def _save_as(self, path):
+        if path.endswith(SUFFIX):
+            self._write(path)  # The file dialog has asked about replacing.
+            return
+        path += SUFFIX
+        if not os.path.exists(path):
+            self._write(path)
+            return
+        dialogs.confirm(self.window, f"Replace {os.path.basename(path)}?",
+                        "A compilation with this name is already there.",
+                        "Replace", lambda yes: yes and self._write(path))
+
+    def _write(self, path):
+        try:
+            self.compilation.save(path)
+        except OSError as error:
+            dialogs.error(self.window, "Cannot save", str(error))
+            return
+        self.path, self.dirty = path, False
 
     def _on_volume(self, entry):
         self.compilation.volume, self.dirty = entry.get_text(), True
@@ -112,15 +123,9 @@ class EditorPage(Gtk.Box):
         self.add_paths([f.get_path() for f in files.get_files() if f.get_path()])
         return True
 
-    def _add_files(self):
-        dialog = Gtk.FileDialog(title="Add files", modal=True)
-        dialogs.choose(dialog.open_multiple, dialog.open_multiple_finish,
-                       self.window, self._chosen)
-
-    def _add_folders(self):
-        dialog = Gtk.FileDialog(title="Add folders", modal=True)
-        dialogs.choose(dialog.select_multiple_folders,
-                       dialog.select_multiple_folders_finish,
+    def _choose(self, title, method):
+        dialog = Gtk.FileDialog(title=title, modal=True)
+        dialogs.choose(getattr(dialog, method), getattr(dialog, f"{method}_finish"),
                        self.window, self._chosen)
 
     def _chosen(self, files: Gio.ListModel):

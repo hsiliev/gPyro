@@ -45,7 +45,9 @@ compilation, a compilation is loaded, and an image goes to the burn screen.
 
 Burning starts with the drive (chosen for you if there is only one). gPyro looks
 at the disc and, if it can take the job, proposes the settings; if it cannot, it
-says why. The kernel does not tell whether a drive writes Blu-ray or DVD+R
+says why. It writes at the slowest speed `pyro` reports for the disc in the drive (else
+asks for 1x) and always reads the disc back; the verification can be cancelled.
+The kernel does not tell whether a drive writes Blu-ray or DVD+R
 discs, so for those `pyro` reports it when the burn starts.
 
 Before anything is written, gPyro shows the warning of `pyro` and asks. `pyro`

@@ -10,12 +10,15 @@ import re
 from dataclasses import dataclass
 
 INFO = re.compile(r"(.+), (blank|appendable|complete|in an unknown state), (\d+) MiB free")
+SPEEDS = re.compile(r"Write speeds: ([\d, ]+) kB/s")
 # Rewritten in place, whatever they hold.
 OVERWRITABLE = {"DVD-RAM", "DVD-RW (restricted overwrite)", "DVD+RW", "DVD+RW DL",
                 "BD-RE"}
 # Written in sessions, until closed.
 SEQUENTIAL = {"CD-R", "CD-RW", "DVD-R", "DVD-RW (sequential)", "DVD-R DL", "DVD+R",
               "DVD+R DL", "BD-R"}
+# By the start of a kind's name: the UDF version that suits it, and 1x in kB/s.
+FAMILIES = {"CD": (None, 176), "DVD": ("1.02", 1385), "BD-": ("2.50", 4496)}
 TEST_WRITE = {"CD-R", "CD-RW", "DVD-R", "DVD-R DL", "DVD-RW (sequential)"}
 BLANKABLE = {"CD-RW", "DVD-RW (sequential)"}
 # The kinds of disc the kernel reports about, by its row in the drive table.
@@ -34,6 +37,7 @@ class Disc:
     state: str
     free_mib: int
     interrupted: bool
+    speeds: tuple = ()  # kB/s the drive offers for it; () if it cannot say
 
 
 def parse(info):
@@ -43,7 +47,12 @@ def parse(info):
     if not match:
         return None
     interrupted = any(line.startswith("A burn was interrupted") for line in lines)
-    return Disc(match[1], match[2], int(match[3]), interrupted)
+    return Disc(match[1], match[2], int(match[3]), interrupted, _speeds(lines))
+
+
+def _speeds(lines):
+    found = next(filter(None, map(SPEEDS.fullmatch, lines)), None)
+    return tuple(int(speed) for speed in found[1].split(",")) if found else ()
 
 
 def cannot_write(table, device):
@@ -64,7 +73,7 @@ def cannot_write(table, device):
 def problem(disc, *, size, image, cannot):
     """Why the disc cannot take `size` bytes, or None if it can."""
     if disc is None:
-        return "Insert a disc that can be written, then look again."
+        return "Insert a disc that can be written, then refresh."
     if disc.kind not in OVERWRITABLE | SEQUENTIAL:
         return f"A {disc.kind} cannot be written."
     if disc.kind in cannot:
@@ -90,12 +99,19 @@ def _session_problem(disc, image):
     return None
 
 
+def _family(disc):
+    return next((values for prefix, values in FAMILIES.items()
+                 if disc.kind.startswith(prefix)), (None, 0))
+
+
 def best_udf(disc):
     """The UDF version that suits the disc, or None."""
-    for prefix, version in (("DVD", "1.02"), ("BD-", "2.50")):
-        if disc.kind.startswith(prefix):
-            return version
-    return None
+    return _family(disc)[0]
+
+
+def slowest_speed(disc):
+    """The slowest the drive offers, else 1x, which it rounds to one it has."""
+    return min(disc.speeds, default=_family(disc)[1])
 
 
 def can_simulate(disc):

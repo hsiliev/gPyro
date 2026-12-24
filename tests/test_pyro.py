@@ -108,12 +108,12 @@ class JobTest(unittest.TestCase):
             pyro.list_drives(failing)
 
     def test_arguments(self):
-        # Unless asked: verified, a real write, a closed disc, the drive's speed.
+        # Unless asked: a real write, a closed disc; verification is never left out.
         self.assertEqual(pyro.burn_args("/dev/sr9", image="a.iso"),
                          ["-d", "/dev/sr9", "burn", "--image", "a.iso"])
         self.assertEqual(
-            pyro.burn_args("/dev/sr9", image="a.iso", verify=False, speed=706),
-            ["-d", "/dev/sr9", "burn", "--no-verify", "--speed", "706",
+            pyro.burn_args("/dev/sr9", image="a.iso", speed=706),
+            ["-d", "/dev/sr9", "burn", "--speed", "706",
              "--image", "a.iso"])
         self.assertEqual(
             pyro.burn_args("/dev/sr9", files=["/a=/a"], volume="V", udf="2.50"),

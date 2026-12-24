@@ -131,6 +131,11 @@ refuse a nearly full disc.
 `pyro` does not report what a drive can write. `/proc/sys/dev/cdrom/info` covers CD-R, CD-RW,
 DVD-R and DVD-RAM only; for the rest `pyro` fails at the burn.
 
+Settled by the owner: the write speed is always the slowest (`--speed`: the lowest of
+the `Write speeds:` line of `pyro info`, else 1x of the kind), and
+a real write is always verified (never `--no-verify`); neither is an option. Verification can
+be cancelled (SIGINT), which leaves a written disc.
+
 The disc format belongs to this page, not to the compilation: CD gets ISO 9660 alone, DVD adds
 UDF 1.02, Blu-ray adds UDF 2.50. A choice made by hand is kept.
 

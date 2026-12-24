@@ -43,7 +43,8 @@ class DiscTest(unittest.TestCase):
                 ("CD-R, appendable, 9 MiB free\nA burn was interrupted; x", "pyro close"),
                 ("CD-R, blank, 0 MiB free", "does not fit")):
             self.assertIn(why, problem(info), info)
-        self.assertIn("Insert a disc", disc.problem(None, size=1, image=False, cannot=()))
+        self.assertEqual(disc.problem(None, size=1, image=False, cannot=()),
+                         "Insert a disc that can be written, then refresh.")
 
     def test_size_and_images(self):
         self.assertIsNone(problem("CD-R, blank, 1 MiB free", size=MIB))
@@ -62,6 +63,15 @@ class DiscTest(unittest.TestCase):
             self.assertIn("This drive cannot write", problem(info, cannot=reader))
         # The kernel says nothing of these: pyro finds out.
         self.assertIsNone(problem("BD-R, blank, 99 MiB free", cannot=reader))
+
+    def test_the_slowest_speed_is_1x_of_the_kind(self):
+        for kind, speed in (("CD-R", 176), ("DVD+RW", 1385), ("BD-R", 4496)):
+            self.assertEqual(disc.slowest_speed(disc.Disc(kind, "blank", 1, False)), speed)
+
+    def test_the_slowest_speed_the_drive_reports_wins(self):
+        found = disc.parse("DVD+RW, blank, 4483 MiB free\n"
+                           "Write speeds: 3324, 5540 kB/s")
+        self.assertEqual(disc.slowest_speed(found), 3324)
 
     def test_proposals(self):
         for kind, udf, test_write, keep_open in (

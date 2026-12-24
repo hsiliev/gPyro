@@ -29,7 +29,12 @@ drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
    [ "$answer" = yes ] || { printf '\npyro: cancelled.\n' >&2; exit 1; }
    printf '\rwriting  50%%  buffer  99%%' >&2
    sleep 0.2
-   printf '\nclosing...\n' >&2
+   trap 'printf "\npyro: cancelled. An unfinished disc.\n" >&2; exit 1' INT
+   printf '\nclosing...\nVerifying...\n' >&2
+   case "$(cat "$0.verify" 2>/dev/null)" in
+   slow) while true; do sleep 0.05; done;;
+   bad) printf 'VERIFY FAILED. Different: [(3, 1)].\n' >&2; exit 1;;
+   esac
    exit $(cat "$0.status" 2>/dev/null || echo 0);;
 esac
 """
@@ -377,6 +382,41 @@ class WindowTest(unittest.TestCase):
         self.assertIn("-d /dev/sr9 ", self.written_with(page))
         page.refresh.emit("clicked")
         self.assertEqual(page.drive.get_selected(), 2)
+
+    def test_the_slowest_speed_is_written_and_always_verified(self):
+        page = self.data_disc("DVD+RW")
+        args = self.written_with(page)
+        self.assertIn("--speed 1385 ", args)
+        self.assertNotIn("--no-verify", args)
+
+    def test_the_drives_slowest_speed_is_used(self):
+        self.file("pyro.disc",
+                  "DVD+RW, blank, 4483 MiB free\nWrite speeds: 3324, 5540 kB/s\n")
+        page = self.burn()
+        wait_until(lambda: not page.busy)
+        with open(self.path("pyro.args")) as file:
+            self.assertIn("--speed 3324 ", file.read())
+
+    def test_a_verification_can_be_cancelled(self):
+        self.file("pyro.verify", "slow")
+        page = self.burn()
+        wait_until(lambda: page.cancel.get_label() == "Cancel verification")
+        page.cancel.emit("clicked")
+        wait_until(lambda: not page.busy)
+        self.assertEqual(page.status.get_label(),
+                         "Written, but the verification was cancelled.")
+        os.remove(self.path("pyro.verify"))
+        wait_until(page.start.get_sensitive)
+        page.start.emit("clicked")
+        self.assertEqual(page.cancel.get_label(), "Cancel burn")
+        wait_until(lambda: not page.busy)
+
+    def test_a_disc_that_differs_is_said(self):
+        self.file("pyro.verify", "bad")
+        page = self.burn()
+        wait_until(lambda: not page.busy)
+        self.assertEqual(page.status.get_label(),
+                         "Verification failed: the disc does not hold what was sent.")
 
     def test_no_at_the_question_cancels(self):
         self.yes = False

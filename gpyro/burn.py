@@ -32,6 +32,8 @@ class BurnPage(Gtk.Box):
         self._pulse = 0
         self._asked_for = None
         self._picked = False  # A format chosen by hand is left alone.
+        self._speed = 0
+        self._written = False  # True once only the verification is left.
         self._suggesting = False
 
         what = (f"Image: {source['image']}" if "image" in source
@@ -94,14 +96,9 @@ class BurnPage(Gtk.Box):
         self.format = self.advice = None
         if "files" in self.source:
             self._add_format_choice(grid)
-        self.speed = Gtk.SpinButton.new_with_range(0, 100000, 100)
-        self.speed.set_halign(Gtk.Align.START)
-        grid.attach(Gtk.Label(label="Speed (kB/s, 0 = automatic)", xalign=0), 0, 2, 1, 1)
-        grid.attach(self.speed, 1, 2, 1, 1)
-        self.verify = Gtk.CheckButton(label="Verify after writing", active=True)
         self.simulate = Gtk.CheckButton(label="Test write with the laser off")
         self.keep_open = Gtk.CheckButton(label="Leave the disc open for more files")
-        for row, check in enumerate((self.verify, self.simulate, self.keep_open), 3):
+        for row, check in enumerate((self.simulate, self.keep_open), 2):
             grid.attach(check, 1, row, 1, 1)
         return grid
 
@@ -128,6 +125,7 @@ class BurnPage(Gtk.Box):
 
     def _propose(self, found):
         """Fit the settings to the disc."""
+        self._speed = disc.slowest_speed(found)
         self.simulate.set_sensitive(disc.can_simulate(found))
         self.keep_open.set_sensitive(disc.can_keep_open(found))
         for check in (self.simulate, self.keep_open):
@@ -219,16 +217,17 @@ class BurnPage(Gtk.Box):
         if self.format:
             source["udf"] = self._udf()
         args = pyro.burn_args(
-            self._device(), verify=self.verify.get_active(),
-            simulate=self.simulate.get_active(),
+            self._device(), simulate=self.simulate.get_active(),
             keep_open=self.keep_open.get_active(),
-            speed=self.speed.get_value_as_int(), **source)
+            speed=self._speed, **source)
         self.log.get_buffer().set_text("")
         try:
             self.job = pyro.Job(self.program, args, self._on_event, self._on_done)
         except pyro.PyroError as error:
             self.status.set_label(f"Cannot run pyro: {error}")
             return
+        self._written = False
+        self.cancel.set_label("Cancel burn")
         self._set_running(True)
         self.status.set_label("Preparing…")
         self.progress.set_fraction(0)
@@ -252,6 +251,10 @@ class BurnPage(Gtk.Box):
             self._append(values[0])
             self.progress.set_text("")
             self.status.set_label(values[0])
+            # What follows writing: a tray to push in, then the reading back.
+            if values[0].startswith(("Verifying", "Push the tray")):
+                self._written = True
+                self.cancel.set_label("Cancel verification")
         else:
             self._ask(values[0])
 
@@ -278,10 +281,17 @@ class BurnPage(Gtk.Box):
             self.status.set_label("Written, but it could not be verified.")
         else:
             self.progress.set_visible(False)
-            self.status.set_label(f"Failed: {error}")
+            self.status.set_label(self._failure(error))
         if error:
             self._append(error)
         self._read_disc()
+
+    def _failure(self, error):
+        if error.startswith("VERIFY FAILED"):
+            return "Verification failed: the disc does not hold what was sent."
+        if self._written and error.startswith("cancelled"):
+            return "Written, but the verification was cancelled."
+        return f"Failed: {error}"
 
     def _set_running(self, running):
         self.options.set_sensitive(not running)

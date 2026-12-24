@@ -109,11 +109,9 @@ def disc_info(program, device, on_done):
 
 
 def burn_args(device, *, image=None, files=(), volume=None, udf=None,
-              verify=True, simulate=False, keep_open=False, speed=0):
+              simulate=False, keep_open=False, speed=0):
     """The arguments of `pyro burn`, for an image file or else for files."""
     args = ["-d", device, "burn"]
-    if not verify:
-        args.append("--no-verify")
     if simulate:
         args.append("--simulate")
     if keep_open:
@@ -186,6 +184,8 @@ class Job:
             elif event[0] == "message" and event[1].startswith("pyro: "):
                 self._error = event[1].removeprefix("pyro: ")
                 continue
+            elif event[0] == "message" and event[1].startswith("VERIFY FAILED"):
+                self._error = event[1]  # pyro says this without "pyro: ".
             self._on_event(event)
 
     def _finished(self, process, result):

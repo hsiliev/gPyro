@@ -48,7 +48,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.set_titlebar(header)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-        self.grid_view = False  # how the files are shown, for this run
+        self.view = "list"  # how the files are shown, for this run
         root = EditorPage(self)
         self.stack.add_child(root)
         self.set_child(self.stack)

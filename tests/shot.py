@@ -35,6 +35,9 @@ def steps(window, out, data):
     window.page.grid.view.emit("activate", 0)
     yield
     snap(window, f"{out}/inside.png")
+    window.page.compact_button.set_active(True)
+    yield
+    snap(window, f"{out}/compact.png")
     window.page.list_button.set_active(True)
     window.page.dirty = False
     window.destroy()

@@ -86,25 +86,32 @@ class EditorPage(Gtk.Box):
         return self.list_scroll
 
     def _switch(self):
-        """The two buttons that say how the files are shown."""
+        """The buttons that say how the files are shown."""
         box = Gtk.Box(halign=Gtk.Align.END, hexpand=True)
         box.add_css_class("linked")
-        self.grid_button = Gtk.ToggleButton(icon_name="view-grid-symbolic",
-                                            tooltip_text="Icon view")
-        self.list_button = Gtk.ToggleButton(icon_name="view-list-symbolic",
-                                            tooltip_text="List view",
-                                            group=self.grid_button)
-        self.grid_button.connect("toggled", self._on_view)
-        box.append(self.grid_button)
-        box.append(self.list_button)
-        (self.grid_button if self.window.grid_view else self.list_button).set_active(True)
-        self._on_view(self.grid_button)
+        buttons = {}
+        for view, icon, tooltip in (
+                ("grid", "view-grid-symbolic", "Icon view"),
+                ("list", "view-list-symbolic", "List view"),
+                ("compact", "view-compact-symbolic", "Compact view")):
+            button = Gtk.ToggleButton(icon_name=icon, tooltip_text=tooltip,
+                                      group=buttons.get("grid"))
+            button.connect("toggled", self._on_view, view)
+            box.append(button)
+            buttons[view] = button
+        self.grid_button, self.list_button, self.compact_button = buttons.values()
+        buttons[self.window.view].set_active(True)
         return box
 
-    def _on_view(self, button):
-        self.window.grid_view = button.get_active()
-        self.views.set_visible_child(
-            self.grid if self.window.grid_view else self.list_scroll)
+    def _on_view(self, button, view):
+        if not button.get_active():
+            return
+        self.window.view = view
+        if view == "list":
+            self.views.set_visible_child(self.list_scroll)
+        else:
+            self.grid.set_compact(view == "compact")
+            self.views.set_visible_child(self.grid)
         self._allow_remove()
 
     def _on_drop(self, paths):
@@ -168,10 +175,11 @@ class EditorPage(Gtk.Box):
 
     def _selected(self):
         """What is selected in the view shown, of what can be removed."""
-        model = self.grid.selection if self.window.grid_view else self.selection
+        listed = self.window.view == "list"
+        model = self.selection if listed else self.grid.selection
         items = (model.get_item(i) for i in range(model.get_n_items())
                  if model.is_selected(i))
-        nodes = (item if self.window.grid_view else item.get_item()
+        nodes = (item.get_item() if listed else item
                  for item in items)
         return [node for node in nodes if node.entry]
 

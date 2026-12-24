@@ -6,8 +6,6 @@ from gi.repository import Gio, GLib, GObject, Gtk, Pango
 
 from gpyro.compilation import list_folder
 
-ICONS = {"folder": "folder-symbolic", "file": "text-x-generic-symbolic",
-         "link": "emblem-symbolic-link"}
 
 
 class Node(GObject.Object):
@@ -43,6 +41,16 @@ def children(node):
     return store
 
 
+def set_icon(image, node):
+    """The theme's picture of what the node is, the same in every view."""
+    if node.kind == "file":
+        content = Gio.content_type_guess(node.name, None)[0]
+        image.set_from_gicon(Gio.content_type_get_icon(content))
+    else:
+        image.set_from_icon_name(
+            "folder" if node.kind == "folder" else "emblem-symbolic-link")
+
+
 class TreeLine(Gtk.TreeExpander):
     """The widget of a row. `measure` is asked for the size of a folder."""
 
@@ -64,7 +72,7 @@ class TreeLine(Gtk.TreeExpander):
     def show_row(self, row):
         node = row.get_item()
         self.set_list_row(row)
-        self.icon.set_from_icon_name(ICONS[node.kind])
+        set_icon(self.icon, node)
         self.name.set_label(node.name)
         self.source.set_label(node.path if node.entry else "")
         self._binding = node.bind_property("size-text", self.size, "label",

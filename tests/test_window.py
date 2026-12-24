@@ -74,6 +74,12 @@ def click(widget, label):
     next(buttons(widget, label)).emit("clicked")
 
 
+def icon_names(image):
+    """The theme icons an image may show, the wanted one first."""
+    gicon = image.get_gicon()
+    return list(gicon.get_names()) if gicon else [image.get_icon_name()]
+
+
 @unittest.skipUnless(Gtk.init_check(), "no display available")
 class WindowTest(unittest.TestCase):
     def setUp(self):
@@ -142,7 +148,7 @@ class WindowTest(unittest.TestCase):
         widget = TreeLine(lambda node: None)
         widget.show_row(row)
         return (widget.name.get_label(), widget.source.get_label(),
-                widget.size.get_label(), widget.icon.get_icon_name())
+                widget.size.get_label(), icon_names(widget.icon))
 
     def folder_of_drivers(self):
         os.makedirs(self.path("Drivers/net"))
@@ -167,10 +173,11 @@ class WindowTest(unittest.TestCase):
         top, net, readme, link = self.rows(editor)
         wait_until(lambda: self.shown(top)[2] != "…")
         self.assertEqual(self.shown(top)[:2], ("Drivers", folder))
-        self.assertEqual(self.shown(readme),
-                         ("readme.txt", "", "3 bytes", "text-x-generic-symbolic"))
-        self.assertEqual(self.shown(link)[3], "emblem-symbolic-link")
-        self.assertEqual(self.shown(net)[3], "folder-symbolic")
+        # The theme's coloured icons, by the kind of file, as in the file manager.
+        self.assertEqual(self.shown(readme)[:3], ("readme.txt", "", "3 bytes"))
+        self.assertIn("text-plain", self.shown(readme)[3])
+        self.assertEqual(self.shown(link)[3], ["emblem-symbolic-link"])
+        self.assertEqual(self.shown(net)[3], ["folder"])
 
     def test_a_folder_inside_is_measured_when_it_is_shown(self):
         editor = self.editor()
@@ -258,6 +265,34 @@ class WindowTest(unittest.TestCase):
         editor.selection.select_item(0, True)
         editor.remove.emit("clicked")
         self.assertTrue(editor.dirty)
+
+    def test_compact_view_has_small_icons_in_columns(self):
+        editor = self.grid_of_drivers()
+        editor.grid.view.emit("activate", 0)
+        editor.compact_button.set_active(True)
+        # The same folder stays shown, now filling columns top to bottom.
+        self.assertIs(editor.views.get_visible_child(), editor.grid)
+        self.assertEqual(self.tiles(editor), ["net", "readme.txt", "shortcut"])
+        self.assertEqual(editor.grid.view.get_orientation(),
+                         Gtk.Orientation.HORIZONTAL)
+        editor.grid_button.set_active(True)
+        self.assertEqual(editor.grid.view.get_orientation(),
+                         Gtk.Orientation.VERTICAL)
+
+    def test_a_compact_tile_has_its_name_beside_a_small_icon(self):
+        big, small = Tile(), Tile(compact=True)
+        self.assertEqual(
+            [(t.get_orientation(), t.icon.get_pixel_size()) for t in (big, small)],
+            [(Gtk.Orientation.VERTICAL, 96), (Gtk.Orientation.HORIZONTAL, 24)])
+
+    def test_compact_view_is_remembered_and_removes(self):
+        self.grid_of_drivers().compact_button.set_active(True)
+        editor = self.editor()
+        self.assertTrue(editor.compact_button.get_active())
+        editor.add_paths([self.file("a.txt")])
+        editor.grid.selection.select_item(0, True)
+        editor.remove.emit("clicked")
+        self.assertEqual(self.names(editor), [])
 
     def test_adding_more_leaves_open_folders_open(self):
         editor = self.editor()

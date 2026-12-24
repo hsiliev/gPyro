@@ -23,6 +23,11 @@ class Application(Gtk.Application):
         if display := Gdk.Display.get_default():
             Gtk.IconTheme.get_for_display(display).add_search_path(
                 os.path.join(os.path.dirname(__file__), "icons"))
+            # Themes give grid cells a wide margin, too wide for compact view.
+            style = Gtk.CssProvider()
+            style.load_from_data(b"gridview > child box.compact { margin: 0; }")
+            Gtk.StyleContext.add_provider_for_display(
+                display, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Gtk.Window.set_default_icon_name(APP_ID)
         for name, callback, accel in (
             ("about", self._on_about, None),

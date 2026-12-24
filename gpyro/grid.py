@@ -1,34 +1,40 @@
-"""The files of a data disc as tiles, one folder at a time."""
+"""The files of a data disc as tiles, one folder at a time: big or compact."""
 
-from gi.repository import Gio, Gtk, Pango
+from gi.repository import Gtk, Pango
 
 from gpyro import tree
 
 ICON_SIZE = 96
+COMPACT_ICON_SIZE = 24
 
 
 class Tile(Gtk.Box):
-    """A picture of the kind of file, with its name below."""
+    """A picture of the kind of file, with its name below, or beside it."""
 
-    def __init__(self):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6,
-                         margin_top=6, margin_bottom=6,
+    def __init__(self, compact=False):
+        super().__init__(spacing=6, margin_top=2 if compact else 6,
+                         margin_bottom=2 if compact else 6,
                          margin_start=6, margin_end=6)
-        self.icon = Gtk.Image(pixel_size=ICON_SIZE)
-        self.name = Gtk.Label(wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
-                              lines=2, ellipsize=Pango.EllipsizeMode.END,
-                              justify=Gtk.Justification.CENTER,
-                              width_chars=14, max_width_chars=14)
+        self.icon = Gtk.Image()
+        self.name = Gtk.Label(ellipsize=Pango.EllipsizeMode.END,
+                              width_chars=24 if compact else 14,
+                              max_width_chars=24 if compact else 14)
+        if compact:
+            self.add_css_class("compact")
+            self.icon.set_pixel_size(COMPACT_ICON_SIZE)
+            self.name.set_xalign(0)
+        else:
+            self.set_orientation(Gtk.Orientation.VERTICAL)
+            self.icon.set_pixel_size(ICON_SIZE)
+            self.name.set_wrap(True)
+            self.name.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            self.name.set_lines(2)
+            self.name.set_justify(Gtk.Justification.CENTER)
         self.append(self.icon)
         self.append(self.name)
 
     def show_node(self, node):
-        if node.kind == "file":
-            content = Gio.content_type_guess(node.name, None)[0]
-            self.icon.set_from_gicon(Gio.content_type_get_icon(content))
-        else:
-            self.icon.set_from_icon_name(
-                "folder" if node.kind == "folder" else tree.ICONS["link"])
+        tree.set_icon(self.icon, node)
         self.name.set_label(node.name)
         self.set_tooltip_text(node.path if node.entry else None)
 
@@ -49,14 +55,21 @@ class Grid(Gtk.Box):
         self.append(self.bar)
         self.selection = Gtk.MultiSelection.new(top)
         self.selection.connect("selection-changed", lambda *_: on_selection())
-        factory = Gtk.SignalListItemFactory()
-        factory.connect("setup", lambda _, item: item.set_child(Tile()))
-        factory.connect("bind", lambda _, item: item.get_child().show_node(item.get_item()))
-        self.view = Gtk.GridView(model=self.selection, factory=factory,
-                                 max_columns=20)
+        # In compact view these are the most rows, not columns.
+        self.view = Gtk.GridView(model=self.selection, max_columns=200)
+        self.set_compact(False)
         self.view.connect("activate", self._on_activate)
         self.append(Gtk.ScrolledWindow(child=self.view, vexpand=True))
         self.home()
+
+    def set_compact(self, compact):
+        """Big tiles fill rows; compact ones fill columns, top to bottom."""
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", lambda _, item: item.set_child(Tile(compact)))
+        factory.connect("bind", lambda _, item: item.get_child().show_node(item.get_item()))
+        self.view.set_orientation(Gtk.Orientation.HORIZONTAL if compact
+                                  else Gtk.Orientation.VERTICAL)
+        self.view.set_factory(factory)
 
     def home(self):
         """Show what was added."""

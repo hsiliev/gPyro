@@ -10,12 +10,14 @@ from unittest import mock
 
 import gi
 
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from gpyro import burn, dialogs  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
+from gpyro.tree import TreeLine  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
 
 FAKE = r"""#!/bin/sh
@@ -117,6 +119,77 @@ class WindowTest(unittest.TestCase):
     def names(self, editor):
         return [e.target for e in editor.compilation.entries]
 
+    def rows(self, editor):
+        """The rows of the tree as they are open now."""
+        model = editor.selection
+        return [model.get_item(i) for i in range(model.get_n_items())]
+
+    def tree(self, editor):
+        return [(row.get_depth(), row.get_item().name) for row in self.rows(editor)]
+
+    def shown(self, row):
+        """What the line of a row says."""
+        widget = TreeLine(lambda node: None)
+        widget.show_row(row)
+        return (widget.name.get_label(), widget.source.get_label(),
+                widget.size.get_label(), widget.icon.get_icon_name())
+
+    def folder_of_drivers(self):
+        os.makedirs(self.path("Drivers/net"))
+        self.file("Drivers/net/eth.bin", "12345")
+        self.file("Drivers/readme.txt")
+        os.symlink("readme.txt", self.path("Drivers/shortcut"))
+        return self.path("Drivers")
+
+    def test_an_added_folder_shows_its_tree(self):
+        editor = self.editor()
+        editor.add_paths([self.folder_of_drivers()])
+        self.assertEqual(self.tree(editor), [(0, "Drivers"), (1, "net"),
+                                             (1, "readme.txt"), (1, "shortcut")])
+        self.rows(editor)[1].set_expanded(True)
+        self.assertEqual(self.tree(editor)[1:3], [(1, "net"), (2, "eth.bin")])
+
+    def test_each_line_of_the_tree_says_what_it_is(self):
+        editor = self.editor()
+        folder = self.folder_of_drivers()
+        editor.add_paths([folder])
+        wait_until(lambda: "counting" not in editor.total.get_label())
+        top, net, readme, link = self.rows(editor)
+        wait_until(lambda: self.shown(top)[2] != "…")
+        self.assertEqual(self.shown(top)[:2], ("Drivers", folder))
+        self.assertEqual(self.shown(readme),
+                         ("readme.txt", "", "3 bytes", "text-x-generic-symbolic"))
+        self.assertEqual(self.shown(link)[3], "emblem-symbolic-link")
+        self.assertEqual(self.shown(net)[3], "folder-symbolic")
+
+    def test_a_folder_inside_is_measured_when_it_is_shown(self):
+        editor = self.editor()
+        editor.add_paths([self.folder_of_drivers()])
+        net = self.rows(editor)[1]
+        line = TreeLine(editor.measure)
+        line.show_row(net)
+        wait_until(lambda: line.size.get_label() == "5 bytes")
+        line.forget_row()
+
+    def test_adding_more_leaves_open_folders_open(self):
+        editor = self.editor()
+        editor.add_paths([self.folder_of_drivers()])
+        self.rows(editor)[1].set_expanded(True)
+        editor.add_paths([self.file("a.txt")])
+        self.assertIn((2, "eth.bin"), self.tree(editor))
+
+    def test_only_what_was_added_can_be_removed(self):
+        editor = self.editor()
+        editor.add_paths([self.folder_of_drivers()])
+        editor.selection.select_item(1, True)  # a folder inside
+        self.assertFalse(editor.remove.get_sensitive())
+        editor.selection.select_item(0, True)
+        self.assertTrue(editor.remove.get_sensitive())
+        editor.remove.emit("clicked")
+        self.assertEqual((self.names(editor), self.tree(editor)), ([], []))
+        self.assertTrue(editor.hint.get_visible())
+
+
     def saved(self, name):
         path = self.path(name)
         Compilation("SAVED").save(path)
@@ -170,8 +243,8 @@ class WindowTest(unittest.TestCase):
         self.picked = [[Gio.File.new_for_path(self.file("a.txt"))]]
         click(editor, "Add files…")
         wait_until(lambda: "counting" not in editor.total.get_label())
-        self.assertEqual(editor.total.get_label(), "1 items, 3 bytes")
-        editor.list.select_row(editor.list.get_row_at_index(0))
+        self.assertEqual(editor.total.get_label(), "1 item, 3 bytes")
+        editor.selection.select_item(0, True)
         click(editor, "Remove")
         self.assertEqual(self.names(editor), [])
         self.assertFalse(editor.burn.get_sensitive())
@@ -180,7 +253,7 @@ class WindowTest(unittest.TestCase):
         editor = self.editor()
         editor.add_paths([self.file("a", "a"), self.file("b", "bbbbb")])
         wait_until(lambda: "counting" not in editor.total.get_label())
-        sizes = [editor.list.get_row_at_index(i).size.get_label() for i in (0, 1)]
+        sizes = [self.shown(row)[2] for row in self.rows(editor)]
         self.assertEqual(sizes, ["1 byte", "5 bytes"])
 
     def test_what_cannot_be_added_is_said(self):

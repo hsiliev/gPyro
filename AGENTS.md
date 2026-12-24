@@ -59,6 +59,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/window.py` | Main window: a stack of pages, back button, unsaved and busy guards |
 | `gpyro/start.py` | First screen: New, Load, and drag and drop (what a drop does: `window.open_dropped`) |
 | `gpyro/editor.py` | Files and folders of a data disc |
+| `gpyro/tree.py` | The rows of the editor's tree. Only top rows are entries and can be removed; what is below a folder is read from disk when it is opened |
 | `gpyro/burn.py` | Drive, then proposed settings, progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
 | `gpyro/dialogs.py` | Wrappers of the GTK dialogs |

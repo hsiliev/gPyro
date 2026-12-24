@@ -3,9 +3,9 @@
 import os
 import threading
 
-from gi.repository import Gio, GLib, Gtk, Pango
+from gi.repository import Gio, GLib, Gtk
 
-from gpyro import dialogs
+from gpyro import dialogs, tree
 from gpyro.compilation import SUFFIX, Compilation, CompilationError, size_of
 
 
@@ -18,7 +18,8 @@ class EditorPage(Gtk.Box):
         self.compilation = compilation or Compilation()
         self.path = path
         self.dirty = False
-        self._sizes = {}  # source -> bytes, filled in by threads
+        self._sizes = {}  # path -> bytes, filled in by threads
+        self._waiting = {}  # path -> nodes whose size is being counted
 
         top = Gtk.Box(spacing=8)
         top.append(Gtk.Label(label="Disc name"))
@@ -37,16 +38,10 @@ class EditorPage(Gtk.Box):
             button = Gtk.Button(label=label)
             button.connect("clicked", lambda _, f=callback: f())
             tools.append(button)
+        self.remove = button
+        self.remove.set_tooltip_text("Removes what you added, not parts of it")
         self.append(tools)
-
-        self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.MULTIPLE)
-        self.list.set_placeholder(Gtk.Label(
-            label="Add files and folders, or drop them here",
-            margin_top=48, margin_bottom=48))
-        self.drop_area = Gtk.ScrolledWindow(child=self.list, vexpand=True,
-                                            has_frame=True)
-        dialogs.accept_files(self.drop_area, self.add_paths)
-        self.append(self.drop_area)
+        self.append(self._tree())
 
         bottom = Gtk.Box(spacing=8)
         self.total = Gtk.Label(xalign=0, hexpand=True)
@@ -60,17 +55,37 @@ class EditorPage(Gtk.Box):
         bottom.append(self.burn)
         self.append(bottom)
 
-        self._refresh()
+        self._add_nodes(self.compilation.entries)
+
+    def _tree(self):
+        """The files of the disc, in a tree; files can be dropped on it."""
+        self.top = Gio.ListStore.new(tree.Node)  # what the user added
+        model = Gtk.TreeListModel.new(self.top, False, False, tree.children)
+        self.selection = Gtk.MultiSelection.new(model)
+        self.selection.connect("selection-changed", lambda *_: self._allow_remove())
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", lambda _, item: item.set_child(
+            tree.TreeLine(self.measure)))
+        factory.connect("bind", lambda _, item: item.get_child().show_row(item.get_item()))
+        factory.connect("unbind", lambda _, item: item.get_child().forget_row())
+        view = Gtk.ListView.new(self.selection, factory)
+        self.drop_area = Gtk.Overlay(child=Gtk.ScrolledWindow(
+            child=view, vexpand=True, has_frame=True))
+        self.hint = Gtk.Label(label="Add files and folders, or drop them here",
+                              can_target=False)
+        self.drop_area.add_overlay(self.hint)
+        dialogs.accept_files(self.drop_area, self.add_paths)
+        return self.drop_area
 
     def add_paths(self, paths):
-        errors = []
+        entries, errors = [], []
         for path in paths:
             try:
-                self.compilation.add(path)
+                entries.append(self.compilation.add(path))
                 self.dirty = True
             except CompilationError as error:
                 errors.append(str(error))
-        self._refresh()
+        self._add_nodes(entries)
         if errors:
             dialogs.error(self.window, "Not everything was added", "\n".join(errors))
 
@@ -115,13 +130,23 @@ class EditorPage(Gtk.Box):
     def _chosen(self, files: Gio.ListModel):
         self.add_paths([f.get_path() for f in files if f.get_path()])
 
+    def _selected(self):
+        """The top rows that are selected: only those can be removed."""
+        model = self.selection
+        rows = (model.get_item(i) for i in range(model.get_n_items())
+                if model.is_selected(i))
+        return [row.get_item() for row in rows if row.get_item().entry]
+
+    def _allow_remove(self):
+        self.remove.set_sensitive(bool(self._selected()))
+
     def _remove(self):
-        gone = [row.entry for row in self.list.get_selected_rows()]
-        if gone:
-            self.compilation.entries = [
-                e for e in self.compilation.entries if e not in gone]
+        for node in self._selected():
+            self.compilation.entries.remove(node.entry)
+            self.top.remove(self.top.find(node)[1])
             self.dirty = True
-            self._refresh()
+        self._allow_remove()
+        self._show_total()
 
     def _on_burn(self, *_):
         try:
@@ -133,52 +158,44 @@ class EditorPage(Gtk.Box):
                               size=sum(self._sizes[e.source]
                                        for e in self.compilation.entries))
 
-    def _refresh(self):
-        self.list.remove_all()
-        for entry in self.compilation.entries:
-            line = Gtk.Box(spacing=8, margin_top=4, margin_bottom=4,
-                           margin_start=8, margin_end=8)
-            is_folder = GLib.file_test(entry.source, GLib.FileTest.IS_DIR)
-            line.append(Gtk.Image(
-                icon_name="folder-symbolic" if is_folder else "text-x-generic-symbolic"))
-            line.append(Gtk.Label(label=entry.target, xalign=0))
-            source = Gtk.Label(label=entry.source, xalign=0, hexpand=True,
-                               ellipsize=Pango.EllipsizeMode.MIDDLE)
-            source.add_css_class("dim-label")
-            line.append(source)
-            size = Gtk.Label(label=self._size_text(entry.source))
-            line.append(size)
-            row = Gtk.ListBoxRow(child=line)
-            row.entry, row.size = entry, size
-            self.list.append(row)
-            if entry.source not in self._sizes:
-                self._measure(entry.source)
+    def _add_nodes(self, entries):
+        """Show new entries, opened; what was open stays so."""
+        for entry in entries:
+            node = tree.added(entry)
+            self.top.append(node)
+            row = self.selection.get_model().get_child_row(self.top.get_n_items() - 1)
+            row.set_expanded(True)
+            self.measure(node)
+        self._allow_remove()
         self._show_total()
 
-    def _measure(self, source):
-        self._sizes[source] = None
+    def measure(self, node):
+        """Fill in the size of a folder or an added file, off the main loop."""
+        size = self._sizes.get(node.path)
+        if size is not None:
+            node.size_text = GLib.format_size(size)
+            return
+        waiting = self._waiting.setdefault(node.path, [])
+        waiting.append(node)
+        if len(waiting) > 1:
+            return  # being counted already
 
-        def work():
-            GLib.idle_add(self._measured, source, size_of(source))
+        def work(path):
+            GLib.idle_add(self._measured, path, size_of(path))
 
-        threading.Thread(target=work, daemon=True).start()
+        threading.Thread(target=work, args=(node.path,), daemon=True).start()
 
-    def _measured(self, source, size):
-        self._sizes[source] = size
-        index = 0
-        while row := self.list.get_row_at_index(index):
-            if row.entry.source == source:
-                row.size.set_label(self._size_text(source))
-            index += 1
+    def _measured(self, path, size):
+        self._sizes[path] = size
+        for node in self._waiting.pop(path, []):
+            node.size_text = GLib.format_size(size)
         self._show_total()
         return GLib.SOURCE_REMOVE
-
-    def _size_text(self, source):
-        size = self._sizes.get(source)
-        return "…" if size is None else GLib.format_size(size)
 
     def _show_total(self):
         sizes = [self._sizes.get(e.source) for e in self.compilation.entries]
         total = "counting…" if None in sizes else GLib.format_size(sum(sizes))
         self.burn.set_sensitive(bool(sizes) and None not in sizes)
-        self.total.set_label(f"{len(sizes)} items, {total}")
+        self.hint.set_visible(not sizes)
+        items = "item" if len(sizes) == 1 else "items"
+        self.total.set_label(f"{len(sizes)} {items}, {total}")

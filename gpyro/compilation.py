@@ -87,6 +87,22 @@ def is_image(path):
     return path.lower().endswith(IMAGE_SUFFIXES) and os.path.isfile(path)
 
 
+def list_folder(path):
+    """[(name, path, "folder", "file" or "link")] as the disc will have them."""
+    try:
+        with os.scandir(path) as found:
+            listed = [(e.name, e.path, _kind(e)) for e in found]
+    except OSError:
+        return []  # pyro says what it cannot read, when it burns.
+    return sorted(listed, key=lambda item: (item[2] != "folder", item[0].lower()))
+
+
+def _kind(found):
+    if found.is_symlink():
+        return "link"
+    return "folder" if found.is_dir() else "file"
+
+
 def size_of(path):
     """The bytes of a file or of everything in a folder; links are not followed."""
     if not os.path.isdir(path) or os.path.islink(path):

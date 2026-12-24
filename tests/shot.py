@@ -38,8 +38,11 @@ def steps(window, out, data):
 def main(out):
     os.makedirs(out, exist_ok=True)
     with tempfile.TemporaryDirectory() as data:
-        os.makedirs(f"{data}/Holiday photos")
-        for name, size in (("Holiday photos/beach.jpg", 2_400_000), ("notes.txt", 1200)):
+        os.makedirs(f"{data}/Holiday photos/Day 2")
+        for name, size in (("Holiday photos/beach.jpg", 2_400_000),
+                           ("Holiday photos/harbour.jpg", 1_900_000),
+                           ("Holiday photos/Day 2/museum.jpg", 3_100_000),
+                           ("notes.txt", 1200)):
             with open(f"{data}/{name}", "wb") as file:
                 file.truncate(size)
         app = Application()

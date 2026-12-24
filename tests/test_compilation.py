@@ -2,7 +2,8 @@ import os
 import tempfile
 import unittest
 
-from gpyro.compilation import Compilation, CompilationError, size_of
+from gpyro.compilation import (Compilation, CompilationError, list_folder,
+                               size_of)
 
 
 class CompilationTest(unittest.TestCase):
@@ -61,6 +62,16 @@ class CompilationTest(unittest.TestCase):
                 file.write(text)
             with self.assertRaises(CompilationError, msg=text):
                 Compilation.load(path)
+
+    def test_a_folder_is_listed_as_the_disc_will_have_it(self):
+        os.mkdir(os.path.join(self.folder, "Zoo"))
+        open(os.path.join(self.folder, ".hidden"), "w").close()
+        os.symlink("Zoo", os.path.join(self.folder, "link"))
+        # Folders first; hidden files go to the disc too; a link stays a link.
+        self.assertEqual([(name, kind) for name, _, kind in list_folder(self.folder)],
+                         [("Zoo", "folder"), (".hidden", "file"), ("a.txt", "file"),
+                          ("link", "link")])
+        self.assertEqual(list_folder(os.path.join(self.folder, "gone")), [])
 
     def test_size(self):
         self.assertEqual(size_of(self.folder), 3)

@@ -79,7 +79,7 @@ class BurnPage(Gtk.Box):
         self.drive.connect("notify::selected", lambda *_: self._read_disc())
         line.append(self.drive)
         self.refresh = Gtk.Button(icon_name="view-refresh-symbolic",
-                                  tooltip_text="Look at the drives and discs again")
+                                  tooltip_text="Refresh")
         self.refresh.connect("clicked", lambda *_: self._read_drives())
         line.append(self.refresh)
         box.append(line)

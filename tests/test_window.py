@@ -345,6 +345,9 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(page.settings.get_visible())
         self.assertIn("can be written", page.verdict.get_label())
 
+    def test_the_refresh_button_says_refresh(self):
+        self.assertEqual(self.image_page().refresh.get_tooltip_text(), "Refresh")
+
     def test_what_does_not_fit_is_not_offered(self):
         page = self.image_page("CD-R, blank, 0 MiB free")
         self.assertIn("does not fit", page.verdict.get_label())

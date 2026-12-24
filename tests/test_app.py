@@ -26,12 +26,13 @@ class ApplicationTest(unittest.TestCase):
         def check(app):
             window = app.get_windows()[0]
             seen.append((window.get_title(), window.page.compilation.entries,
-                         app.get_accels_for_action("win.open")))
+                         app.get_accels_for_action("win.open"),
+                         app.get_accels_for_action("win.save")))
             app.activate_action("quit")
 
         app.connect_after("activate", check)
         app.run([])
-        self.assertEqual(seen, [("gPyro", [], ["<Control>o"])])
+        self.assertEqual(seen, [("gPyro", [], ["<Control>o"], ["<Control>s"])])
 
     def test_about_opens_with_nothing_selected(self):
         selected, shown = [], []

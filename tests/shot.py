@@ -10,7 +10,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Graphene", "1.0")
-from gi.repository import GLib, Graphene, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, Graphene, Gtk  # noqa: E402
 
 from gpyro.app import Application  # noqa: E402
 
@@ -44,6 +44,8 @@ def main(out):
             with open(f"{data}/{name}", "wb") as file:
                 file.truncate(size)
         app = Application()
+        # A gPyro that is already open must not take this run over.
+        app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
 
         def activated(app):
             pages = steps(app.get_windows()[0], out, data)

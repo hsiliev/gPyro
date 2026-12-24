@@ -298,7 +298,19 @@ class WindowTest(unittest.TestCase):
 
     def save_as(self, editor, name):
         self.picked = [Gio.File.new_for_path(self.path(name))]
-        click(editor, "Save compilation…")
+        self.window.save_button.emit("clicked")
+
+    def test_save_is_an_icon_in_the_header_for_the_compilation(self):
+        button = self.window.save_button
+        self.assertEqual((button.get_icon_name(), button.get_action_name()),
+                         ("document-save-symbolic", "win.save"))
+        self.assertEqual(list(buttons(self.window.page, "Save compilation…")), [])
+        save = self.window.lookup_action("save")
+        self.window.show_burn(image=self.file("a.iso"))
+        self.assertFalse(save.get_enabled())  # there is nothing to save there
+        self.assertFalse(button.get_visible())
+        self.window.go_back()
+        self.assertTrue(save.get_enabled() and button.get_visible())
 
     def test_saving_adds_the_suffix(self):
         editor = self.editor()

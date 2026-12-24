@@ -37,7 +37,8 @@ drop); they are shown as the tree the disc will have. Name the disc, then burn
 or save the compilation. On the burn screen the disc format is chosen to suit
 the disc in the drive; you can change it.
 
-The menu has **New** (Ctrl+N) and **Open…** (Ctrl+O), which opens a saved
+The arrow button in the header bar saves the compilation (Ctrl+S). The menu has
+**New** (Ctrl+N) and **Open…** (Ctrl+O), which opens a saved
 `.gpyro` compilation, or an `.iso` or `.img` image to burn. A compilation or
 image dropped on an empty disc is opened the same way; once the disc has files,
 what you drop is added to it.

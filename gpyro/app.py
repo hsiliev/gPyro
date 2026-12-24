@@ -36,6 +36,7 @@ class Application(Gtk.Application):
 
         self.set_accels_for_action("win.new", ["<Primary>n"])
         self.set_accels_for_action("win.open", ["<Primary>o"])
+        self.set_accels_for_action("win.save", ["<Primary>s"])
 
     def do_activate(self):
         window = self.props.active_window or MainWindow(application=self)

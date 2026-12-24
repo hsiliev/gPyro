@@ -16,6 +16,9 @@ class MainWindow(Gtk.ApplicationWindow):
         super().__init__(title="gPyro", default_width=800, default_height=600, **kwargs)
         self.program = program or pyro.find_program()
 
+        save = Gio.SimpleAction.new("save", None)
+        save.connect("activate", lambda *_: self.page.save())
+        self.add_action(save)
         files = Gio.Menu()
         for name, label, callback in (("new", "New", self.new_compilation),
                                       ("open", "Open…", self.open)):
@@ -38,6 +41,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
                                           menu_model=menu)
         header.pack_end(self.menu_button)
+        self.save_button = Gtk.Button(icon_name="document-save-symbolic",
+                                      action_name="win.save",
+                                      tooltip_text="Save compilation (Ctrl+S)")
+        header.pack_end(self.save_button)
         self.set_titlebar(header)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
@@ -102,6 +109,12 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stack.set_visible_child(self.page)
             self.stack.remove(page)
             self.back.set_visible(False)
+            self._allow_save(True)
+
+    def _allow_save(self, allowed):
+        """Only the compilation can be saved, not what is shown over it."""
+        self.lookup_action("save").set_enabled(allowed)
+        self.save_button.set_visible(allowed)
 
     def _to_compilation(self):
         while len(self.pages) > 1:
@@ -120,6 +133,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.set_visible_child(page)
         self.pages.append(page)
         self.back.set_visible(True)
+        self._allow_save(False)
 
     def _unless_unsaved(self, proceed):
         if not self.pages[0].dirty:

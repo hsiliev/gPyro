@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=gPyro
+Comment=Burn CDs, DVDs and Blu-ray discs
+Exec=gpyro
+Terminal=false
+Icon=io.github.hsiliev.gPyro
+Categories=GTK;AudioVideo;DiscBurning;

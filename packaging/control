@@ -1,0 +1,13 @@
+Package: gpyro
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Depends: python3, python3-gi, gir1.2-gtk-4.0 (>= 4.10)
+Recommends: pyro
+Maintainer: Hristo Iliev <hsiliev@gmail.com>
+Homepage: https://github.com/hsiliev/gPyro
+Description: CD, DVD and Blu-ray burning application
+ gPyro burns data discs from files and folders, saves and loads
+ compilations, and writes disc images. Burning is done by pyro, the
+ command line tool of libpyro.

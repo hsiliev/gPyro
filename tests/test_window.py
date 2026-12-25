@@ -29,7 +29,8 @@ case "$*" in
 --version) cat "$0.version" 2>/dev/null || echo 'pyro 0.0.3';;
 drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
 *info) echo 'FAKE BURNER 1'
-   cat "$0.disc" 2>/dev/null || echo 'DVD+RW, blank, 4483 MiB free';;
+   cat "$0.disc.${2##*/}" 2>/dev/null || cat "$0.disc" 2>/dev/null ||
+      echo 'DVD+RW, blank, 4483 MiB free';;
 *) echo "$*" > "$0.args"
    printf 'Everything will be lost.\nType yes to continue: ' >&2
    read answer
@@ -682,17 +683,42 @@ class WindowTest(unittest.TestCase):
     def chosen(self, editor):
         return editor.fit.disc.get_selected_item().get_string()
 
-    def test_the_editor_says_whether_it_fits_on_the_disc_in_the_drive(self):
-        editor = self.fit()
-        wait_until(lambda: "in the drive" in self.chosen(editor))
-        self.assertIn("DVD+RW", self.chosen(editor))
+    def listed(self, editor):
+        model = editor.fit.disc.get_model()
+        return [model.get_string(i) for i in range(model.get_n_items())]
+
+    def test_a_bd_r_is_assumed_and_the_disc_in_the_drive_can_be_chosen(self):
+        editor = self.fit()  # a DVD+RW is in the drive
+        wait_until(lambda: not editor.fit.reading)
+        self.assertEqual(self.chosen(editor),
+                         f"BD-R, {GLib.format_size(25_025_314_816)}")
+        self.assertIn("Fits on a BD-R", editor.total.get_label())
+        self.assertIn("DVD+RW", self.listed(editor)[0])
+        self.assertIn("in the drive", self.listed(editor)[0])
+        editor.fit.disc.set_selected(0)
         self.assertIn(f"Fits on a DVD+RW, {GLib.format_size(4483 << 20)} free",
                       editor.total.get_label())
         self.assertTrue(editor.burn.get_sensitive())
 
+    def test_the_disc_of_every_drive_is_listed_as_in_the_drive(self):
+        self.file("pyro.drives", "/dev/sr8  FIRST\n/dev/sr9  SECOND\n")
+        self.file("pyro.disc.sr8", "DVD+RW, complete, 4482 MiB free\n")
+        editor = self.fit("CD-RW, appendable, 678 MiB free")  # in sr9
+        wait_until(lambda: not editor.fit.reading)
+        self.assertEqual(self.listed(editor)[:2], [
+            f"DVD+RW, {GLib.format_size(4482 << 20)} in the drive",
+            f"CD-RW, {GLib.format_size(678 << 20)} in the drive"])
+        self.assertIn("BD-R,", self.chosen(editor))  # still the bigger one
+        # A disc chosen in a drive is still chosen after looking again.
+        editor.fit.disc.set_selected(1)
+        editor.fit.refresh.emit("clicked")
+        wait_until(lambda: not editor.fit.reading)
+        self.assertEqual(self.chosen(editor), self.listed(editor)[1])
+
     def test_what_is_too_big_is_said_and_cannot_be_burned(self):
         editor = self.fit("CD-R, appendable, 0 MiB free")
-        wait_until(lambda: "too big" in editor.total.get_label())
+        wait_until(lambda: "in the drive" in self.listed(editor)[0])
+        editor.fit.disc.set_selected(0)
         self.assertIn("3 bytes too big for a CD-R", editor.total.get_label())
         self.assertTrue(editor.total.has_css_class("error"))
         self.assertFalse(editor.burn.get_sensitive())
@@ -717,13 +743,13 @@ class WindowTest(unittest.TestCase):
         self.window.show_burn(image=self.file("a.iso"))
         self.file("pyro.disc", "BD-R, blank, 23000 MiB free\n")
         self.window.go_back()
-        wait_until(lambda: "BD-R" in self.chosen(editor))
+        wait_until(lambda: "in the drive" in self.listed(editor)[0])
 
     def test_no_drive_leaves_the_sizes(self):
         self.file("pyro.drives", "")
         editor = self.fit()
         wait_until(lambda: not editor.fit.reading)
-        self.assertNotIn("in the drive", self.chosen(editor))
+        self.assertNotIn("in the drive", " ".join(self.listed(editor)))
 
     def test_what_was_added_has_a_colour_of_its_own(self):
         editor = self.editor()

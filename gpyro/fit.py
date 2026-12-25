@@ -6,7 +6,7 @@ from gpyro import disc, gauge, pyro
 
 
 class Fit(Gtk.Box):
-    """Plans for the disc in the drive, else for a size chosen by hand."""
+    """Plans for disc.ASSUMED until another size or a disc in a drive is chosen."""
 
     def __init__(self, program, on_change):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -28,7 +28,7 @@ class Fit(Gtk.Box):
         line.append(self.refresh)
         self.line = line
         self.append(line)
-        self._list(None)
+        self._list([])
         self.disc.connect("notify::selected", self._on_picked)
 
     @property
@@ -44,33 +44,31 @@ class Fit(Gtk.Box):
         return self._waiting > 0
 
     def _list(self, found):
-        """List the sizes, with the disc in the drive first if there is one."""
+        """List the discs in the drives, then the sizes."""
         chosen = self._sizes[self.disc.get_selected()] if self._picked else None
-        inside = [(found.kind, found.free_mib << 20)] if found else []
+        inside = [(one.kind, one.free_mib << 20) for one in found]
         self._sizes = inside + list(disc.SIZES)
         names = [f"{kind}, {GLib.format_size(size)}" for kind, size in self._sizes]
-        if inside:
-            names[0] += " in the drive"
+        names[:len(inside)] = [f"{name} in the drive" for name in names[:len(inside)]]
         picked = self._picked
         self.disc.set_model(Gtk.StringList.new(names))
-        self.disc.set_selected(self._index(chosen, found))
+        self.disc.set_selected(self._index(chosen))
         self._picked = picked
 
-    def _index(self, chosen, found):
-        if chosen:
-            kinds = [kind for kind, _ in self._sizes]
-            # The last of its kind is the listed size, not the drive's.
-            return len(kinds) - 1 - kinds[::-1].index(chosen[0])
-        if found:
-            return 0
-        return [kind for kind, _ in self._sizes].index(disc.ASSUMED)
+    def _index(self, chosen):
+        if chosen in self._sizes:
+            return self._sizes.index(chosen)
+        # The disc chosen has gone: the listed size of its kind.
+        kinds = [kind for kind, _ in self._sizes]
+        kind = chosen[0] if chosen else disc.ASSUMED
+        return len(kinds) - 1 - kinds[::-1].index(kind)
 
     def _on_picked(self, *_):
         self._picked = True
         self._on_change()
 
     def read(self):
-        """Look for a disc that can be written, in any drive."""
+        """Look in every drive for a disc that can be written."""
         self._reads += 1
         try:
             drives = pyro.list_drives(self._program)
@@ -82,7 +80,7 @@ class Fit(Gtk.Box):
             pyro.disc_info(self._program, device,
                            self._reader(self._reads, device, answers, drives))
         if not drives:
-            self._show_drive(None)
+            self._show_drives([])
 
     def _reader(self, number, device, answers, drives):
         def done(text):
@@ -92,11 +90,11 @@ class Fit(Gtk.Box):
             answers[device] = disc.parse(text)
             if not self._waiting:
                 found = (answers[name] for name, _ in drives)
-                self._show_drive(next(filter(disc.writable, found), None))
+                self._show_drives(list(filter(disc.writable, found)))
 
         return done
 
-    def _show_drive(self, found):
+    def _show_drives(self, found):
         picked = self._picked
         self._list(found)
         self._picked = picked

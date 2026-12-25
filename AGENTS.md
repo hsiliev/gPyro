@@ -135,10 +135,10 @@ Every target is a name in the root folder of the disc. A change of the format ne
 ## Planning for a disc
 
 The editor asks every drive for its disc (`pyro info`, read only) when it is made, on
-Refresh and when the burn page is left, and fills the bar against the first disc that can
-be written. Without one, `disc.ASSUMED` (BD-R 25 GB, the owner's choice) is taken from
-`disc.SIZES`, and the user may choose another. A size chosen by hand is
-kept. "Burn…" is off while the files are too big for the size shown.
+Refresh and when the burn page is left, and lists every disc that can be written, one a
+drive, before `disc.SIZES`. It does not select one: `disc.ASSUMED` (BD-R 25 GB) is assumed even
+with a disc in a drive, by the owner's choice. A size chosen by hand is kept. "Burn…" is
+off while the files are too big for the size shown.
 
 ## Burn page
 

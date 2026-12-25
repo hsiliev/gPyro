@@ -34,8 +34,8 @@ gPyro opens with an empty data disc. Add files and folders (the two buttons
 at the left of the header bar, or drag and drop); they are shown as the tree the disc will have, or, with the buttons above
 it, as icons or as a compact list in columns, one folder at a time (double-click
 a folder to go into it). The bar below fills with one colour for each thing you
-added and says whether it fits on the disc in the drive; with no disc to write, a
-25 GB BD-R is assumed until you choose another size. Drag files over an empty disc and the
+added and says whether it fits on a 25 GB BD-R. Choose another size, or a disc in a
+drive, from the list beside it. Drag files over an empty disc and the
 drive opens its tray. Name the disc, then burn or save the compilation. On the burn
 screen the disc format is chosen to suit the disc; you can change it, and you
 follow the writing, the drive's buffer and the verification.

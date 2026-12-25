@@ -13,6 +13,8 @@ Each release takes its notes from here: add a section `## <version>` before tagg
   them. A tick inside an unticked folder takes just that, with a dash and a count
   on the folders above. Your own files are not touched.
 - Removes what is selected from the list with a bin button or the Delete key.
+- On the burn screen, what was already on the disc is violet grey instead of
+  looking empty, and coloured squares on the figures say what the colours are.
 
 - Asks what to do with files already on a disc that was left open: keep them,
   erase the disc first, or show only the new ones.

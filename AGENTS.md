@@ -69,7 +69,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/gauge.py` | The bar, one colour of the icon for each item; the same colours mark the items in the list |
 | `gpyro/speeds.py` | The speeds as a row of buttons with the time each takes |
 | `gpyro/buffer.py` | When a low buffer is pointed out; no GTK |
-| `gpyro/spiral.py` | The disc of a burn, drawn with cairo: written, verified and bad sectors |
+| `gpyro/spiral.py` | The disc of a burn, drawn with cairo: what was there before, written, verified and bad sectors; the figures below carry its colours |
 | `gpyro/burn.py` | Drive, then proposed settings; in their place the progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
 | `gpyro/dialogs.py` | Questions and errors in Mint 27's layout (GTK 4's `AlertDialog` still has the old one); file dialogs and drops |

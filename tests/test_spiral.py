@@ -49,6 +49,12 @@ class DrawingTest(unittest.TestCase):
         self.assertTrue(like(self.at(image, 0.4), spiral.YELLOW))
         self.assertTrue(like(self.at(image, 0.8), spiral.TRACK))
 
+    def test_what_was_on_the_disc_before_is_violet_grey_not_empty(self):
+        image = self.draw(capacity=1000, start=300, written=200, verified=0, bad=[])
+        self.assertTrue(like(self.at(image, 0.15), "#7d769a"))
+        self.assertTrue(like(self.at(image, 0.4), spiral.YELLOW))
+        self.assertTrue(like(self.at(image, 0.8), spiral.TRACK))
+
     def test_bad_sectors_are_red_however_few(self):
         image = self.draw(capacity=1_000_000, written=600_000, verified=600_000,
                           bad=[(300_000, 16)])
@@ -87,7 +93,7 @@ class DrawingTest(unittest.TestCase):
 
     def test_a_session_added_starts_further_out(self):
         image = self.draw(capacity=1000, start=500, written=200, verified=0, bad=[])
-        self.assertTrue(like(self.at(image, 0.2), spiral.TRACK))
+        self.assertTrue(like(self.at(image, 0.2), spiral.OLD))
         self.assertTrue(like(self.at(image, 0.6), spiral.YELLOW))
 
 

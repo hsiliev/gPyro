@@ -22,6 +22,30 @@ FORMATS = (("Standard (ISO 9660)", None), ("DVD (UDF 1.02)", "1.02"),
            ("Blu-ray (UDF 2.50)", "2.50"), ("Newest (UDF 2.60)", "2.60"))
 
 
+def _figure(row):
+    """A new figure at the end of the row: (column, value, name, its square)."""
+    column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    column.add_css_class("fact")
+    big, small = Gtk.Label(), Gtk.Label()
+    big.add_css_class("title-4")
+    small.add_css_class("dim-label")
+    chip = Gtk.Box(width_request=11, height_request=11,
+                   valign=Gtk.Align.CENTER, visible=False)
+    line = Gtk.Box(spacing=7, halign=Gtk.Align.CENTER)
+    line.append(chip)
+    line.append(small)
+    column.append(big)
+    column.append(line)
+    row.append(column)
+    return column, big, small, chip
+
+
+def _mark(chip, colour):
+    """Show the square in a colour of the disc, or none."""
+    chip.set_visible(bool(colour))
+    chip.set_css_classes([f"chip-{colour}"] if colour else [])
+
+
 class BurnPage(Gtk.Box):
     """Burns either an image file or the files of a compilation."""
 
@@ -88,17 +112,15 @@ class BurnPage(Gtk.Box):
         self.spiral = spiral.Spiral()
         box.append(self.spiral)
         row = Gtk.Box(spacing=34, halign=Gtk.Align.CENTER)
-        self.facts = []
+        # The squares beside the names are the key to the disc.
+        self.old, self.old_size, name, self.old_chip = _figure(row)
+        name.set_label("already on the disc")
+        _mark(self.old_chip, "old")
+        self.facts, self.chips = [], []
         for _ in range(3):
-            column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            big, small = Gtk.Label(), Gtk.Label()
-            big.add_css_class("title-4")
-            small.add_css_class("dim-label")
-            column.add_css_class("fact")
-            column.append(big)
-            column.append(small)
+            column, big, small, chip = _figure(row)
             self.facts.append((big, small))
-            row.append(column)
+            self.chips.append(chip)
         self.warning = column  # the last figure, the buffer while writing
         box.append(row)
         return box
@@ -487,6 +509,7 @@ class BurnPage(Gtk.Box):
         self._buffer = buffer.Watch()
         self._warn(False)
         self.spiral.burnt = spiral.Burnt(capacity=free)
+        self.old.set_visible(False)
         self._figures(0, "written", "–", ("100%", "buffer"))
         self._show_progress(True)
 
@@ -498,7 +521,13 @@ class BurnPage(Gtk.Box):
         for (big, small), (value, name) in zip(self.facts, figures):
             big.set_label(value)
             small.set_label(name)
+        _mark(self.chips[0], "written" if what == "written" else "verified")
+        self._mark_bad(third == self._bad_places())
         self.spiral.queue_draw()
+
+    def _mark_bad(self, counting):
+        """The last figure has a square while it counts bad places found."""
+        _mark(self.chips[2], "bad" if counting and self.spiral.burnt.bad else "")
 
     def _bad_places(self):
         count = len(self.spiral.burnt.bad)
@@ -567,8 +596,7 @@ class BurnPage(Gtk.Box):
             return  # what pyro says while erasing adds nothing
         self.detail.set_label(text)
         if match := STARTS_AT.fullmatch(text):
-            self.spiral.burnt.start = int(match[1])
-            self.spiral.burnt.capacity += int(match[1])  # before the free part
+            self._starts_at(int(match[1]))
         if text.startswith("closing"):
             self._warn(False)
             self.spiral.burnt.written = self._total
@@ -583,6 +611,13 @@ class BurnPage(Gtk.Box):
             self._headline("Verifying",
                            "Comparing it with what was sent. "
                            "Do not open the tray.")
+
+    def _starts_at(self, sector):
+        """The burn adds to what takes the disc up to `sector`."""
+        self.spiral.burnt.start = sector
+        self.spiral.burnt.capacity += sector  # before the free part
+        self.old_size.set_label(GLib.format_size(sector * SECTOR))
+        self.old.set_visible(sector > 0)
 
     def _ask(self, warning):
         job = self.job
@@ -641,6 +676,7 @@ class BurnPage(Gtk.Box):
             self.facts[1][0].set_label("–")
             for label, text in zip(self.facts[2], self._bad_places()):
                 label.set_label(text)
+            self._mark_bad(True)
         self.spiral.queue_draw()
         self.done.set_visible(True)
 

@@ -1334,6 +1334,34 @@ class WindowTest(unittest.TestCase):
             wait_until(lambda: not page.busy)
         self.assertEqual(burnt.verified, 0)
 
+    def key(self, page):
+        """The colours the figures are marked with, as a key to the disc."""
+        return [next((c for c in chip.get_css_classes() if c != "chip"), None)
+                if chip.get_visible() else None for chip in page.chips]
+
+    def test_the_figures_are_the_key_to_the_disc(self):
+        self.window.show_burn(image=self.big("a.iso", 1_000_000))
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        with mock.patch.object(dialogs, "confirm"):
+            page.start.emit("clicked")
+            wait_until(lambda: page.job.asking)
+            self.assertFalse(page.old.get_visible())  # nothing was there before
+            page._on_event(("progress", 10, 97, 100, 1000))
+            self.assertEqual(self.key(page), ["chip-written", None, None])
+            page._on_event(("message", "Writing from sector 12410."))
+            self.assertTrue(page.old.get_visible())
+            self.assertEqual(page.old_size.get_label(), GLib.format_size(12410 * 2048))
+            self.assertTrue(page.old_chip.has_css_class("chip-old"))
+            page._on_event(("message", "Verifying..."))
+            page._on_event(("verifying", 10, 100, 1000))
+            self.assertEqual(self.key(page), ["chip-verified", None, None])
+            page._on_event(("bad", 12500, 16))
+            page._on_event(("verifying", 20, 200, 1000))
+            self.assertEqual(self.key(page), ["chip-verified", None, "chip-bad"])
+            page.cancel.emit("clicked")
+            wait_until(lambda: not page.busy)
+
     def test_a_low_buffer_is_pointed_out_until_the_writing_ends(self):
         self.window.show_burn(image=self.big("a.iso", 1_000_000))
         page = self.window.page

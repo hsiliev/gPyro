@@ -17,6 +17,12 @@ SMALLEST = 0.004  # of the track: a bad spot is drawn at least this long
 BLANK, TRACK, INK = "#d9d8e1", "#c3c2ce", "#2a2438"
 YELLOW, GREEN, RED = "#ffd23f", "#35a35a", "#e0303f"
 ORANGE = "#e8590c"  # the buffer is low
+OLD = "#7d769a"  # what was on the disc before this burn
+# The squares that mark the figures with the colours of the drawing.
+CSS = "".join(
+    f".chip-{name} {{ background: {colour}; border-radius: 3px; }}"
+    for name, colour in (("old", OLD), ("written", YELLOW), ("verified", GREEN),
+                         ("bad", RED)))
 BEAT = 1_100_000  # microseconds from one ring to the next
 STILL = 0.35  # where the ring stands when nothing is to move
 
@@ -108,6 +114,8 @@ def draw(context, size, burnt):
         return along(sector / burnt.capacity)
 
     _track(context, size, 0, 1, TRACK, gap * 0.75)
+    if burnt.start:
+        _track(context, size, 0, along_disc(burnt.start), OLD, gap * 0.82)
     for done, colour in ((burnt.written, YELLOW), (burnt.verified, GREEN)):
         if done:
             _track(context, size, along_disc(burnt.start),

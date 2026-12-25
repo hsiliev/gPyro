@@ -11,17 +11,14 @@ how it works inside.
 A release attaches a Debian package (`.deb`) to the
 [releases](https://github.com/hsiliev/gPyro/releases) page. Install it with:
 
-    sudo apt install ./gpyro_<version>_all.deb
+    sudo apt install ./pyro_<version>_amd64.deb ./gpyro_<version>_all.deb
 
 It adds `gpyro` to the command line and the app menu. Build it yourself with
 `packaging/build-deb.sh <version>`. It needs Linux Mint 22 or later (GTK 4.10).
 
-The package does not contain `pyro`, which does the burning. There is no `pyro`
-package yet, and gPyro needs `pyro` 0.0.3 or later: get it from the releases of
-libpyro, or build it, and put it on `PATH`:
-
-    cargo build --release
-    sudo install target/release/pyro /usr/local/bin/
+gPyro depends on the `pyro` package, 0.0.3 or later, which does the burning. It is
+not in the Mint repositories: take `pyro_<version>_amd64.deb` from the releases of
+[libpyro](https://github.com/hsiliev/libpyro) and install both together, as above.
 
 ## Run from source
 

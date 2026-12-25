@@ -164,10 +164,10 @@ UDF 1.02, Blu-ray adds UDF 2.50. A choice made by hand is kept.
 `packaging/build-deb.sh` makes `gpyro_<version>_all.deb`: the code in `/usr/lib/gpyro`, a
 launcher in `/usr/bin`, the desktop entry and the icon. The version comes from the tag.
 
-**`pyro` is not in the package.** `control` only `Recommends: pyro`, because no `pyro`
-package exists yet (libpyro releases a `.tar.gz` and a `.crate`). Proposed to the owner on
-2026-12-24, not yet approved: libpyro also builds a `pyro` `.deb`, and `gpyro` then
-`Depends` on a matching range of it. The other option was to bundle `pyro` in one `.deb`.
+**`pyro` is a package of its own** (the owner's choice), built by `packaging/build-deb.sh`
+of libpyro and attached to its releases after 0.0.3. `control` `Depends` on it from
+`pyro.NEEDED` up. No package repository holds either, so both files are installed
+together.
 
 ## Current limits and known gaps
 

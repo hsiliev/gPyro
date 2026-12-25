@@ -30,6 +30,5 @@ Burning is done by `pyro`, which is a package of its own. Take
 
 **Known limits**
 
-- No disc has yet been burned from the application: it is tested against stand-ins
-  for the drive.
+- A DVD has been burned with it; CD and Blu-ray have not been tried.
 - Audio CDs, appending, blanking and formatting are not offered.

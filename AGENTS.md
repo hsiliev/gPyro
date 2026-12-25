@@ -192,7 +192,8 @@ together.
 
 ## Current limits and known gaps
 
-- No burn from the application has been made on a real disc.
+- The owner has burned a DVD with the application and it worked. CD and Blu-ray burns
+  from it have not been reported.
 - Audio CDs, appending to a disc, blanking and formatting are not offered, though `pyro`
   can do them.
 - A compilation cannot create, rename or move folders on the disc.

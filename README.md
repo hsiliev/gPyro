@@ -64,7 +64,10 @@ runs as a separate process, so a crash of the window does not stop a burn.
 
 ## Not implemented
 
-- Audio CDs, appending to a disc, blanking and formatting.
+- Audio CDs and appending to a disc.
+- Blanking or formatting on its own. A burn overwrites what is on a DVD+RW,
+  DVD-RAM, BD-RE or restricted overwrite DVD-RW, formatting it if needed. A closed
+  CD-RW or sequential DVD-RW has to be blanked first, with `pyro blank`.
 - Creating, renaming or moving folders inside a compilation, or leaving out
   part of an added folder.
 

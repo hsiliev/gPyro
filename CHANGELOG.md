@@ -30,4 +30,6 @@ Burning is done by `pyro`, which is a package of its own. Take
 
 **Known limits**
 
-- Audio CDs, appending, blanking and formatting are not offered.
+- Audio CDs and appending are not offered.
+- A burn overwrites a rewritable DVD or Blu-ray as it needs, but a closed CD-RW or
+  sequential DVD-RW has to be blanked first, with `pyro blank`.

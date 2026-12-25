@@ -194,8 +194,9 @@ together.
 
 - The owner has burned a DVD with the application and it worked. CD and Blu-ray burns
   from it have not been reported.
-- Audio CDs, appending to a disc, blanking and formatting are not offered, though `pyro`
-  can do them.
+- Audio CDs and appending to a disc are not offered, nor blanking or formatting on their
+  own, though `pyro` can do them all. A burn overwrites and formats overwritable discs; a
+  closed CD-RW or sequential DVD-RW is refused until `pyro blank` has been run.
 - A compilation cannot create, rename or move folders on the disc.
 
 ## Conventions

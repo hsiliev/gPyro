@@ -21,11 +21,25 @@ SEQUENTIAL = {"CD-R", "CD-RW", "DVD-R", "DVD-RW (sequential)", "DVD-R DL", "DVD+
 FAMILIES = {"CD": (None, 176), "DVD": ("1.02", 1385), "BD-": ("2.50", 4496)}
 TEST_WRITE = {"CD-R", "CD-RW", "DVD-R", "DVD-R DL", "DVD-RW (sequential)"}
 BLANKABLE = {"CD-RW", "DVD-RW (sequential)"}
-# The sizes to plan for while the drive holds no disc to write, in bytes.
-SIZES = (("CD-R", 737_280_000), ("DVD+R", 4_700_372_992),
-         ("DVD+R DL", 8_547_991_552), ("BD-R", 25_025_314_816),
-         ("BD-R DL", 50_050_629_632))
-ASSUMED = "BD-R"  # of SIZES, until a disc or the user says otherwise
+# The discs the files are planned for, the smallest first, in bytes.
+LADDER = (("CD", 737_280_000), ("DVD", 4_700_372_992), ("DVD DL", 8_547_991_552),
+          ("BD", 25_025_314_816), ("BD DL", 50_050_629_632),
+          ("BD XL", 100_103_356_416))
+
+
+def smallest(total):
+    """Which of LADDER first holds `total` bytes; the last if none does."""
+    return next((i for i, (_, size) in enumerate(LADDER) if total <= size),
+                len(LADDER) - 1)
+
+
+def along(total):
+    """How far `total` bytes are on a bar that gives each disc the same width."""
+    step = smallest(total)
+    low = LADDER[step - 1][1] if step else 0
+    return min((step + (total - low) / (LADDER[step][1] - low)) / len(LADDER), 1)
+
+
 # The kinds of disc the kernel reports about, by its row in the drive table.
 KERNEL_ROWS = {
     "Can write CD-R": {"CD-R"},

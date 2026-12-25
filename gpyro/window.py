@@ -128,7 +128,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stack.remove(page)
             self.back.set_visible(False)
             self._allow_editing(True)
-            self.page.fit.read()  # The disc may have been changed.
 
     def _allow_editing(self, allowed):
         """Only the compilation is added to and saved, not what is over it."""

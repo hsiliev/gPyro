@@ -98,5 +98,20 @@ class DiscTest(unittest.TestCase):
             found = disc.Disc(kind, "blank", 1, False)
             self.assertEqual(disc.speed_choices(found, 1), [(kbps, "1x", "1 min")])
 
+class LadderTest(unittest.TestCase):
+    def test_the_smallest_disc_that_holds_the_files(self):
+        for total, kind in ((0, "CD"), (737_280_000, "CD"), (737_280_001, "DVD"),
+                            (30 * 10**9, "BD DL"), (10**12, "BD XL")):
+            self.assertEqual(disc.LADDER[disc.smallest(total)][0], kind, total)
+
+    def test_each_disc_has_a_sixth_of_the_bar(self):
+        self.assertEqual(disc.along(0), 0)
+        for number, (_, size) in enumerate(disc.LADDER, 1):
+            self.assertAlmostEqual(disc.along(size), number / 6)
+        cd, dvd = disc.LADDER[0][1], disc.LADDER[1][1]
+        self.assertAlmostEqual(disc.along((cd + dvd) / 2), 1.5 / 6)
+        self.assertEqual(disc.along(10**12), 1)  # no further than the end
+
+
 if __name__ == "__main__":
     unittest.main()

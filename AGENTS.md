@@ -65,8 +65,8 @@ a statement that spans several. Those have not been run.
 | `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; there are no saved preferences |
 | `gpyro/hint.py` | The empty compilation: the drive, whose tray opens while files are dragged over |
 | `gpyro/drive.py` | Draws the drive from the icon, moving the parts it names `tray`, `shadow` and `ground`: keep those ids |
-| `gpyro/fit.py` | Below the files: the fill bar, whether they fit, and the disc size (read from the drive, else chosen by hand) |
-| `gpyro/gauge.py` | The fill bar, one colour of the icon for each item; the same colours mark the items in the list |
+| `gpyro/fit.py` | Below the files: the bar, the discs under it, and whether the files fit |
+| `gpyro/gauge.py` | The bar, one colour of the icon for each item; the same colours mark the items in the list |
 | `gpyro/speeds.py` | The speeds as a row of buttons with the time each takes |
 | `gpyro/bars.py` | Progress of a burn: write and buffer side by side, verify below |
 | `gpyro/burn.py` | Drive, then proposed settings, progress of a burn |
@@ -134,11 +134,12 @@ Every target is a name in the root folder of the disc. A change of the format ne
 
 ## Planning for a disc
 
-The editor asks every drive for its disc (`pyro info`, read only) when it is made, on
-Refresh and when the burn page is left, and lists every disc that can be written, one a
-drive, before `disc.SIZES`. It does not select one: `disc.ASSUMED` (BD-R 25 GB) is assumed even
-with a disc in a drive, by the owner's choice. A size chosen by hand is kept. "Burn…" is
-off while the files are too big for the size shown.
+The editor reads no drive. The files are planned for the smallest disc of `disc.LADDER`
+(CD to BD XL) that holds them; a disc clicked under the bar is kept until clicked again.
+The bar runs through all six discs, each a sixth of its width (`disc.along`), so it is not
+to scale. An empty compilation starts at CD. "Burn…" is off while the files are too big
+for the disc marked. The burn page checks the real disc. Whether `pyro` can burn a BD XL
+is unknown.
 
 ## Burn page
 

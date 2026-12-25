@@ -34,7 +34,7 @@ class EditorPage(Gtk.Box):
         tools.append(self.remove)
         self.append(tools)
         views = self._views()
-        self.fit = fit.Fit(window.program, self._show_total)
+        self.fit = fit.Fit(self._show_total)
         self.total = self.fit.total
         self.burn = Gtk.Button(label="Burn…")
         self.burn.add_css_class("suggested-action")
@@ -45,7 +45,7 @@ class EditorPage(Gtk.Box):
         tools.append(self._switch())
 
         self._add_nodes(self.compilation.entries)
-        self.fit.read()
+        self._show_total()
 
     def _views(self):
         """The files of the disc, as a list or as tiles; files can be dropped on it."""

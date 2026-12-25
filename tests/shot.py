@@ -19,10 +19,18 @@ from gpyro.app import Application  # noqa: E402
 
 def snap(window, path):
     width, height = window.get_width(), window.get_height()
-    snapshot = Gtk.Snapshot()
-    Gtk.WidgetPaintable.new(window).snapshot(snapshot, width, height)
+    context, node = GLib.MainContext.default(), None
+    for _ in range(100):  # until the window has been drawn
+        snapshot = Gtk.Snapshot()
+        Gtk.WidgetPaintable.new(window).snapshot(snapshot, width, height)
+        node = snapshot.to_node()
+        if node:
+            break
+        window.queue_draw()
+        GLib.usleep(20_000)
+        context.iteration(False)
     window.get_renderer().render_texture(
-        snapshot.to_node(), Graphene.Rect().init(0, 0, width, height)).save_to_png(path)
+        node, Graphene.Rect().init(0, 0, width, height)).save_to_png(path)
 
 
 # Stands in for pyro: screenshots show a made-up drive and touch none.
@@ -105,6 +113,8 @@ def main(out):
         app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
 
         def activated(app):
+            # A hidden display does not move them on: they would stay half done.
+            Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
             pages = steps(app.get_windows()[0], out, data)
             GLib.timeout_add(1200, lambda: next(pages, False) is None)
 

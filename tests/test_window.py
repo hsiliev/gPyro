@@ -40,7 +40,8 @@ drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
    trap 'printf "\npyro: cancelled. An unfinished disc.\n" >&2; exit 1' INT
    printf '\nclosing...\nVerifying...\n\rverifying  40%%' >&2
    case "$(cat "$0.verify" 2>/dev/null)" in
-   slow) while true; do sleep 0.05; done;;
+   # Ends with the test's folder, should the test not cancel it.
+   slow) while [ -e "$0" ]; do sleep 0.05; done;;
    bad) printf '\nVERIFY FAILED. Different: [(3, 1)].\n' >&2; exit 1;;
    esac
    exit $(cat "$0.status" 2>/dev/null || echo 0);;
@@ -680,76 +681,71 @@ class WindowTest(unittest.TestCase):
         wait_until(lambda: "counting" not in editor.total.get_label())
         return editor
 
-    def chosen(self, editor):
-        return editor.fit.disc.get_selected_item().get_string()
+    def stops(self, editor):
+        """The discs under the bar, and the one in use."""
+        buttons = editor.fit.stops
+        return (next(i for i, b in enumerate(buttons) if b.get_active()),
+                [b.get_child().get_first_child().get_label() for b in buttons])
 
-    def listed(self, editor):
-        model = editor.fit.disc.get_model()
-        return [model.get_string(i) for i in range(model.get_n_items())]
+    def used(self, editor):
+        lit, names = self.stops(editor)
+        return names[lit]
 
-    def test_a_bd_r_is_assumed_and_the_disc_in_the_drive_can_be_chosen(self):
-        editor = self.fit()  # a DVD+RW is in the drive
-        wait_until(lambda: not editor.fit.reading)
-        self.assertEqual(self.chosen(editor),
-                         f"BD-R, {GLib.format_size(25_025_314_816)}")
-        self.assertIn("Fits on a BD-R", editor.total.get_label())
-        self.assertIn("DVD+RW", self.listed(editor)[0])
-        self.assertIn("in the drive", self.listed(editor)[0])
-        editor.fit.disc.set_selected(0)
-        self.assertIn(f"Fits on a DVD+RW, {GLib.format_size(4483 << 20)} free",
+    def big(self, name, size):
+        path = self.path(name)
+        with open(path, "wb") as file:
+            file.truncate(size)
+        return path
+
+    def add(self, editor, name, size):
+        editor.add_paths([self.big(name, size)])
+        wait_until(lambda: "counting" not in editor.total.get_label())
+
+    def test_the_disc_grows_with_the_files(self):
+        editor = self.editor()
+        self.assertEqual(self.stops(editor),
+                         (0, ["CD", "DVD", "DVD DL", "BD", "BD DL", "BD XL"]))
+        self.assertIn(f"Room for {GLib.format_size(737_280_000)} on a CD.",
                       editor.total.get_label())
-        self.assertTrue(editor.burn.get_sensitive())
+        for name, size, kind in (("a", 10**9, "DVD"), ("b", 6 * 10**9, "DVD DL"),
+                                 ("c", 10 * 10**9, "BD"),
+                                 ("d", 20 * 10**9, "BD DL"),
+                                 ("e", 40 * 10**9, "BD XL")):
+            self.add(editor, name, size)
+            self.assertEqual(self.used(editor), kind)
+            self.assertIn(f"Fits on a {kind}, ", editor.total.get_label())
+            self.assertTrue(editor.burn.get_sensitive())
 
-    def test_the_disc_of_every_drive_is_listed_as_in_the_drive(self):
-        self.file("pyro.drives", "/dev/sr8  FIRST\n/dev/sr9  SECOND\n")
-        self.file("pyro.disc.sr8", "DVD+RW, complete, 4482 MiB free\n")
-        editor = self.fit("CD-RW, appendable, 678 MiB free")  # in sr9
-        wait_until(lambda: not editor.fit.reading)
-        self.assertEqual(self.listed(editor)[:2], [
-            f"DVD+RW, {GLib.format_size(4482 << 20)} in the drive",
-            f"CD-RW, {GLib.format_size(678 << 20)} in the drive"])
-        self.assertIn("BD-R,", self.chosen(editor))  # still the bigger one
-        # A disc chosen in a drive is still chosen after looking again.
-        editor.fit.disc.set_selected(1)
-        editor.fit.refresh.emit("clicked")
-        wait_until(lambda: not editor.fit.reading)
-        self.assertEqual(self.chosen(editor), self.listed(editor)[1])
-
-    def test_what_is_too_big_is_said_and_cannot_be_burned(self):
-        editor = self.fit("CD-R, appendable, 0 MiB free")
-        wait_until(lambda: "in the drive" in self.listed(editor)[0])
-        editor.fit.disc.set_selected(0)
-        self.assertIn("3 bytes too big for a CD-R", editor.total.get_label())
+    def test_more_than_the_biggest_disc_holds(self):
+        editor = self.editor()
+        self.add(editor, "all", 101 * 10**9)
+        self.assertEqual(self.used(editor), "BD XL")
+        self.assertIn("too big for a BD XL.", editor.total.get_label())
         self.assertTrue(editor.total.has_css_class("error"))
         self.assertFalse(editor.burn.get_sensitive())
 
-    def test_with_no_disc_to_write_a_size_is_chosen_by_hand(self):
-        editor = self.fit("CD-R, complete, 0 MiB free")
-        wait_until(lambda: not editor.fit.reading)
-        self.assertIn("BD-R,", self.chosen(editor))  # assumed
-        self.assertIn(f"Fits on a BD-R, {GLib.format_size(25_025_314_816 - 3)} free",
-                      editor.total.get_label())
-        editor.fit.disc.set_selected(0)
-        self.assertIn("Fits on a CD-R", editor.total.get_label())
-        # A choice made by hand stays when a disc turns up.
-        self.file("pyro.disc", "BD-R, blank, 23000 MiB free\n")
-        editor.fit.refresh.emit("clicked")
-        wait_until(lambda: not editor.fit.reading)
-        self.assertIn("CD-R,", self.chosen(editor))
+    def test_a_disc_clicked_is_kept_until_clicked_again(self):
+        editor = self.editor()
+        editor.fit.stops[0].emit("clicked")
+        self.add(editor, "a", 10**9)
+        self.assertEqual(self.used(editor), "CD")
+        self.assertIn("too big for a CD (kept).", editor.total.get_label())
+        self.assertFalse(editor.burn.get_sensitive())
+        editor.fit.stops[3].emit("clicked")
+        self.assertEqual(self.used(editor), "BD")
+        self.assertIn("Fits on a BD (kept)", editor.total.get_label())
+        self.assertTrue(editor.burn.get_sensitive())
+        self.assertIn("Kept", editor.fit.stops[3].get_tooltip_text())
+        editor.fit.stops[3].emit("clicked")
+        self.assertEqual(self.used(editor), "DVD")
+        self.assertNotIn("kept", editor.total.get_label())
 
-    def test_the_drive_is_read_again_after_the_burn_page(self):
-        editor = self.fit("CD-R, complete, 0 MiB free")
-        wait_until(lambda: not editor.fit.reading)
-        self.window.show_burn(image=self.file("a.iso"))
-        self.file("pyro.disc", "BD-R, blank, 23000 MiB free\n")
-        self.window.go_back()
-        wait_until(lambda: "in the drive" in self.listed(editor)[0])
-
-    def test_no_drive_leaves_the_sizes(self):
-        self.file("pyro.drives", "")
-        editor = self.fit()
-        wait_until(lambda: not editor.fit.reading)
-        self.assertNotIn("in the drive", " ".join(self.listed(editor)))
+    def test_files_that_exactly_fill_a_disc_fit(self):
+        editor = self.editor()
+        self.add(editor, "full", 737_280_000)
+        self.assertIn("Fits on a CD, 0 bytes free", editor.total.get_label())
+        self.assertTrue(editor.burn.get_sensitive())
+        self.assertFalse(editor.total.has_css_class("error"))
 
     def test_what_was_added_has_a_colour_of_its_own(self):
         editor = self.editor()
@@ -843,20 +839,6 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(page.bars.verify.get_visible())
         wait_until(lambda: not page.busy)
         self.assertEqual(page.status.get_label(), "Test write finished")
-
-    def test_files_that_exactly_fill_the_disc_fit(self):
-        editor = self.editor()
-        path = self.path("full.bin")
-        with open(path, "wb") as file:
-            file.truncate(dict(disc.SIZES)["CD-R"])
-        self.file("pyro.disc", "CD-R, complete, 0 MiB free\n")
-        editor.fit.read()
-        wait_until(lambda: not editor.fit.reading)
-        editor.fit.disc.set_selected(0)
-        editor.add_paths([path])
-        wait_until(editor.burn.get_sensitive)
-        self.assertIn("Fits on a CD-R, 0 bytes free", editor.total.get_label())
-        self.assertFalse(editor.total.has_css_class("error"))
 
     def test_while_writing_the_form_is_locked_and_the_bars_follow(self):
         # The fake waits for the answer, so the events can be given by hand.

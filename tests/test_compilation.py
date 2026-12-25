@@ -167,6 +167,12 @@ class LeaveOutTest(unittest.TestCase):
             self.assertEqual(json.load(file)["version"], 4)
         self.assertEqual(Compilation.load(path).entries[0].removed, ["day=1"])
 
+    def test_a_newer_pyro_keeps_an_equals_sign_in_a_name(self):
+        self.entry.leave_out("notes")
+        given = self.compilation.arguments(keeps_equals=True)
+        self.assertIn(f"{self.root}/p/day=1=//p/day=1", given)
+        self.assertIn(f"{self.root}/p/day2=/p/day2", given)  # as before
+
     def test_the_rest_of_the_folder_is_given_piece_by_piece(self):
         self.entry.leave_out("day=1/a")
         # "=" cannot be in a name on the disc.

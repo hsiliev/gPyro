@@ -16,12 +16,14 @@ Use the system Python (`/usr/bin/python3`): the GTK bindings come from distro pa
 
     ./main.py                                                 # run
     PYTHONPATH=. /usr/bin/python3 tests/test_pyro.py          # one test file
+    PYTHONPATH=. /usr/bin/python3 tests/test_image.py         # ticks against real images
     for t in tests/test_*.py; do PYTHONPATH=. /usr/bin/python3 "$t"; done   # what CI runs
     PYTHONPATH=. /usr/bin/python3 tests/shot.py /tmp/ui       # screenshots; needs a display
     packaging/build-deb.sh 0.0.0                              # note: deletes ./build first
 
 Tests use shell scripts in place of `pyro` and touch no drive. One test builds an image with
-the real `pyro` and is skipped without it. The window tests are skipped without a display; CI
+the real `pyro` and is skipped without it, as is `test_image.py`, which also
+needs `isoinfo`; CI has neither. The window tests are skipped without a display; CI
 runs them under `xvfb-run`. They drive an unshown window and answer the dialogs themselves,
 so `window.close()` does nothing there: emit `close-request`.
 
@@ -123,8 +125,10 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 - Errors are lines starting `pyro: `. Exit status: 0 done, 1 failed, 2 wrong
   usage, 3 written but not verified.
 - SIGINT ends a burn safely and unlocks the tray.
-- Files are passed as `SOURCE=/TARGET`, split at the last `=`, so a target
-  cannot hold `=`.
+- Files are passed as `SOURCE=/TARGET`, split at the last `=`. A target that
+  holds `=` is passed as `SOURCE=//TARGET`, which needs `pyro` 0.0.4
+  (`pyro.keeps_equals`); with an older one the `=` becomes `_`. `pyro.NEEDED` is
+  still 0.0.3: raise it, and `control`, when 0.0.4 is released.
 
 ## Compilation files
 

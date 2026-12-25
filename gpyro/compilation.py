@@ -138,17 +138,18 @@ class Compilation:
         self.entries.append(entry)
         return entry
 
-    def arguments(self):
-        """The entries as pyro takes them."""
+    def arguments(self, keeps_equals=False):
+        """The entries as pyro takes them. Unless it `keeps_equals`, a "=" in
+        a name given by itself becomes "_"."""
         wanted = self.on_disc()
         missing = [e.source for e in wanted if not os.path.lexists(e.source)]
         if missing:
             raise CompilationError("no longer there: " + ", ".join(missing))
-        return [f"{source}=/{target}" for entry in wanted
+        return [_argument(source, target) for entry in wanted
                 for source, target in self._pieces(
-                    entry, entry.source, entry.target, "")]
+                    entry, entry.source, entry.target, "", keeps_equals)]
 
-    def _pieces(self, entry, source, target, part):
+    def _pieces(self, entry, source, target, part, keeps_equals):
         """[(source, target)] that put `part` of the entry on the disc."""
         out = entry.excluded()
         if not any(below(each, part) for each in out):
@@ -157,8 +158,9 @@ class Compilation:
         for name, path, _ in _inside(source):
             inner = f"{part}/{name}" if part else name
             if inner not in out:
-                pieces += self._pieces(
-                    entry, path, f"{target}/{name.replace('=', '_')}", inner)
+                name = name if keeps_equals else name.replace("=", "_")
+                pieces += self._pieces(entry, path, f"{target}/{name}", inner,
+                                       keeps_equals)
         # Nothing of it is wanted, but the folder itself is.
         return pieces or [(self._an_empty_folder(), target)]
 
@@ -194,6 +196,11 @@ class Compilation:
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise CompilationError(f"{path}: not a compilation ({error})") from error
         return result
+
+
+def _argument(source, target):
+    """pyro splits at the last "=", or at "=//" for a target that holds one."""
+    return f"{source}=//{target}" if "=" in target else f"{source}=/{target}"
 
 
 def _saved(entry):

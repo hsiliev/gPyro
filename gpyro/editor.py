@@ -242,9 +242,13 @@ class EditorPage(Gtk.Box):
         self._describe_shown()
         self._show_total()
 
+    def _arguments(self):
+        return self.compilation.arguments(
+            pyro.keeps_equals(self.window.program))
+
     def _on_burn(self, *_):
         try:
-            files = self.compilation.arguments()
+            files = self._arguments()
         except CompilationError as error:
             dialogs.error(self.window, "Cannot burn", str(error))
             return
@@ -334,7 +338,7 @@ class EditorPage(Gtk.Box):
         if None in sizes:
             return
         try:
-            files = self.compilation.arguments() if sizes else []
+            files = self._arguments() if sizes else []
         except CompilationError:
             return  # said when "Burn" is clicked
         total = sum(sizes)

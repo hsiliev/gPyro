@@ -41,7 +41,8 @@ drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
    cat "$0.disc.${2##*/}" 2>/dev/null || cat "$0.disc" 2>/dev/null ||
       echo 'DVD+RW, blank, 4483 MiB free';;
 *) echo "$*" > "$0.args"
-   printf 'Everything will be lost.\nType yes to continue: ' >&2
+   cat "$0.warn" >&2 2>/dev/null || printf 'Everything will be lost.\n' >&2
+   printf 'Type yes to continue: ' >&2
    read answer
    [ "$answer" = yes ] || { printf '\npyro: cancelled.\n' >&2; exit 1; }
    printf '\rwriting  50%%  buffer  99%%  sector 50/100' >&2
@@ -109,13 +110,21 @@ class WindowTest(unittest.TestCase):
         self.asked, self.errors, self.icons = [], [], []
         self.yes = True   # the answer to every question
         self.picked = []  # what the next file dialog returns
+        self.choice = 0   # which radio button is picked; None cancels
+        self.offered = []  # [(name, possible)] of each such dialog
         for name, stand_in in (("confirm", self.confirm), ("error", self.error),
+                               ("pick", self.pick),
                                ("choose", self.choose)):
             patch = mock.patch.object(dialogs, name, stand_in)
             patch.start()
             self.addCleanup(patch.stop)
         self.window = MainWindow(program=fake)
         self.addCleanup(self.window.destroy)
+
+    def pick(self, _parent, title, _detail, choices, on_answer):
+        self.asked.append(title)
+        self.offered.append([(c.name, c.possible) for c in choices])
+        on_answer(self.choice)
 
     def confirm(self, _parent, title, _detail, _action, on_answer, icon=None):
         self.asked.append(title)
@@ -722,6 +731,63 @@ class WindowTest(unittest.TestCase):
         wait_until(lambda: not page.busy and page.done.get_visible())
         with open(self.path("pyro.blank")) as blank:
             self.assertEqual(blank.read(), "-d /dev/sr9 blank --full\n")
+
+    def burned(self, disc="CD-RW, appendable, 600 MiB free", size=3):
+        """Burn files onto a disc; returns what pyro burn was given."""
+        self.file("pyro.disc", disc + "\n")
+        self.window.show_burn(files=["/x=/x"], volume="DATA", size=size)
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        page.start.emit("clicked")
+        wait_until(lambda: not page.busy)
+        if not os.path.exists(self.path("pyro.args")):
+            return None
+        with open(self.path("pyro.args")) as file:
+            return file.read()
+
+    def test_files_on_the_disc_are_kept_if_chosen(self):
+        self.assertIn("--append ", self.burned())
+        # The one question; pyro's own is answered with it.
+        self.assertEqual(self.asked, ["This disc already has files"])
+        self.assertEqual(self.offered, [[("Keep the old files", True),
+                                         ("Erase the disc first", True)]])
+        self.assertFalse(os.path.exists(self.path("pyro.blank")))
+        self.assertTrue(self.window.page.done.get_visible())
+
+    def test_the_disc_is_erased_first_if_chosen(self):
+        self.choice = 1
+        self.assertNotIn("--append", self.burned())
+        self.assertEqual(self.asked, ["This disc already has files"])
+        with open(self.path("pyro.blank")) as blank:
+            self.assertEqual(blank.read(), "-d /dev/sr9 blank\n")
+        self.assertEqual(self.window.page.spiral.burnt.capacity, 703 * 512)
+
+    def test_a_disc_written_once_can_show_only_the_new_files(self):
+        self.choice = 1
+        self.assertNotIn("--append", self.burned("CD-R, appendable, 600 MiB free"))
+        self.assertEqual(self.offered[0][1], ("Show only the new files", True))
+        self.assertEqual(self.asked, ["This disc already has files"])
+
+    def test_cancelling_leaves_the_disc_alone(self):
+        self.choice = None
+        self.assertIsNone(self.burned())
+        self.assertTrue(self.window.page.options.get_visible())
+
+    def test_what_fits_only_an_erased_disc_offers_just_that(self):
+        self.choice = 1
+        self.burned("CD-RW, appendable, 1 MiB free", size=5 << 20)
+        self.assertEqual(self.offered[0][0], ("Keep the old files", False))
+        self.assertTrue(os.path.exists(self.path("pyro.blank")))
+
+    def test_a_blank_disc_or_a_test_write_asks_nothing_about_files(self):
+        self.burned("CD-RW, blank, 700 MiB free")
+        self.assertEqual(self.offered, [])
+
+    def test_losing_udf_by_keeping_is_still_asked(self):
+        self.file("pyro.warn", "The disc has UDF and what is added will not.\n")
+        self.burned()
+        self.assertEqual(self.asked,
+                         ["This disc already has files", "Write to the disc?"])
 
     def test_the_refresh_button_says_refresh(self):
         self.assertEqual(self.image_page().refresh.get_tooltip_text(), "Refresh")

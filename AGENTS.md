@@ -192,6 +192,15 @@ laser, and the line under the headline. Not while it first fills (until over 80%
 last 1% of the disc; it stays 3 seconds at the lowest value seen (`buffer.Watch`). It is only
 as fine as `pyro`'s progress lines, one for each thousandth of the disc.
 
+## Files already on the disc
+
+For files (not an image) on an appendable disc written in sessions (`disc.holds_files`),
+"Burn" first asks, with `dialogs.pick`: keep them (`pyro burn --append`; same names are
+replaced, UDF only if the format has it), erase first (CD-RW, DVD-RW) or show only the new
+ones. The choice answers `pyro`'s own question, unless it warns that UDF would be lost.
+A test write asks nothing. Appending to an overwritable disc (DVD+RW, BD-RE) is not offered:
+it is overwritten. Appending has been tried only against stand-ins.
+
 ## Erasing
 
 A burn overwrites and formats overwritable discs by itself. A CD-RW or sequential DVD-RW is
@@ -218,7 +227,7 @@ together.
 
 - The owner has burned a DVD with the application and it worked. CD and Blu-ray burns
   from it have not been reported.
-- Audio CDs and appending to a disc are not offered, nor blanking or formatting on their
+- Audio CDs are not offered, nor blanking or formatting on their
   own, though `pyro` can do them all.
 
 - A compilation cannot create, rename or move folders on the disc.

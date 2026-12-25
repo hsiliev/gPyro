@@ -105,7 +105,7 @@ def problem(disc, *, size, image, cannot):
         return reason
     needed = math.ceil(size / (1 << 20))
     free = room(disc, image)
-    if needed > free:
+    if needed > free and not fits_once_erased(disc, needed, image):
         return (f"It does not fit: {needed} MiB are needed and the {disc.kind} "
                 f"has {free} MiB free.")
     return None
@@ -117,6 +117,16 @@ def must_blank(disc, image):
     return disc.kind in BLANKABLE and (
         disc.state not in ("blank", "appendable") or disc.interrupted
         or (image and disc.state == "appendable"))
+
+
+def holds_files(disc, image):
+    """Whether the disc has files that a burn of files could keep or hide."""
+    return (not image and disc.kind in SEQUENTIAL and disc.state == "appendable"
+            and not disc.interrupted)
+
+
+def fits_once_erased(disc, mib, image):
+    return holds_files(disc, image) and mib <= BLANKABLE.get(disc.kind, 0)
 
 
 def room(disc, image):

@@ -1,6 +1,19 @@
 """Small helpers around the GTK dialogs."""
 
+from dataclasses import dataclass
+
 from gi.repository import Gdk, Gio, GLib, Gtk
+
+
+@dataclass
+class Choice:
+    """One answer of `pick`."""
+
+    name: str
+    explanation: str
+    button: str  # what the button that carries it out says
+    destructive: bool = False
+    possible: bool = True
 
 
 class Dialog(Gtk.Window):
@@ -12,7 +25,7 @@ class Dialog(Gtk.Window):
     """
 
     def __init__(self, parent, icon, title, detail, buttons,
-                 on_answer=lambda index: None):
+                 on_answer=lambda index: None, extra=None):
         super().__init__(title=title, transient_for=parent, modal=True,
                          resizable=False, destroy_with_parent=True)
         self.set_titlebar(Gtk.Box(visible=False))
@@ -20,7 +33,9 @@ class Dialog(Gtk.Window):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=26)
         box.add_css_class("dialog-body")
         box.append(_message(icon, title, detail))
-        row = Gtk.Box(spacing=6, halign=Gtk.Align.END)
+        if extra:
+            box.append(extra)
+        row = self.row = Gtk.Box(spacing=6, halign=Gtk.Align.END)
         for index, label in enumerate(buttons):
             button = Gtk.Button(label=label, width_request=86)
             button.connect("clicked", lambda _, i=index: self._answer(i))
@@ -63,6 +78,49 @@ def confirm(parent, title, detail, action, on_answer, icon="dialog-question"):
     """Ask before doing `action`; calls on_answer(bool)."""
     Dialog(parent, icon, title, detail, ["Cancel", action],
            lambda index: on_answer(index == 1))
+
+
+def pick(parent, title, detail, choices, on_answer):
+    """Ask which of the choices to carry out; calls on_answer(index), or
+    on_answer(None) if cancelled. The first possible one is preselected."""
+    radios, box = _radios(choices)
+    chosen = next(i for i, choice in enumerate(choices) if choice.possible)
+
+    def answered(button):
+        on_answer(next(i for i, radio in enumerate(radios) if radio.get_active())
+                  if button else None)
+
+    dialog = Dialog(parent, "dialog-warning", title, detail,
+                    ["Cancel", choices[chosen].button], answered, extra=box)
+    action = dialog.row.get_last_child()
+
+    def show(radio, choice):
+        if radio.get_active():
+            action.set_label(choice.button)
+            (action.add_css_class if choice.destructive
+             else action.remove_css_class)("destructive-action")
+
+    for radio, choice in zip(radios, choices):
+        radio.connect("toggled", show, choice)
+    radios[chosen].set_active(True)
+
+
+def _radios(choices):
+    """A radio button for each choice, with its explanation below the name."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10,
+                  margin_start=66, margin_top=-12)
+    radios = []
+    for choice in choices:
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_start=6)
+        for text in (choice.name, choice.explanation):
+            words.append(Gtk.Label(label=text, xalign=0, wrap=True,
+                                   max_width_chars=48))
+        words.get_last_child().add_css_class("dim-label")
+        radio = Gtk.CheckButton(child=words, sensitive=choice.possible,
+                                group=radios[0] if radios else None)
+        radios.append(radio)
+        box.append(radio)
+    return radios, box
 
 
 def accept_files(widget, on_paths, on_hover=lambda over: None):

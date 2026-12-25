@@ -156,5 +156,26 @@ class BlankingTest(unittest.TestCase):
             self.assertIn("does not fit", problem(info, size=(mib + 1) * MIB))
 
 
+class OldFilesTest(unittest.TestCase):
+    def holds(self, info, image=False):
+        return disc.holds_files(disc.parse(info), image)
+
+    def test_which_discs_have_files_that_could_be_kept(self):
+        self.assertTrue(self.holds("CD-RW, appendable, 600 MiB free"))
+        self.assertTrue(self.holds("DVD+R, appendable, 600 MiB free"))
+        for info in ("CD-RW, blank, 700 MiB free", "CD-RW, complete, 0 MiB free",
+                     "DVD+RW, complete, 4483 MiB free",
+                     "CD-R, appendable, 9 MiB free\nA burn was interrupted; x"):
+            self.assertFalse(self.holds(info), info)
+        self.assertFalse(self.holds("CD-R, appendable, 9 MiB free", image=True))
+
+    def test_what_only_fits_once_erased_is_not_refused(self):
+        info = "CD-RW, appendable, 10 MiB free"
+        self.assertIsNone(problem(info, size=600 * MIB))
+        self.assertIn("does not fit", problem(info, size=800 * MIB))
+        self.assertIn("does not fit",
+                      problem("CD-R, appendable, 10 MiB free", size=11 * MIB))
+
+
 if __name__ == "__main__":
     unittest.main()

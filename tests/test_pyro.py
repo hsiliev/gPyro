@@ -142,6 +142,9 @@ class JobTest(unittest.TestCase):
             ["-d", "/dev/sr9", "burn", "--speed", "706",
              "--image", "a.iso"])
         self.assertEqual(
+            pyro.burn_args("/dev/sr9", files=["a=/a"], append=True),
+            ["-d", "/dev/sr9", "burn", "--append", "a=/a"])
+        self.assertEqual(
             pyro.burn_args("/dev/sr9", files=["/a=/a"], volume="V", udf="2.50"),
             ["-d", "/dev/sr9", "burn", "--volume", "V", "--udf-version", "2.50",
              "/a=/a"])

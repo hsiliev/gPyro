@@ -175,13 +175,15 @@ def blank_args(device, full=False):
 
 
 def burn_args(device, *, image=None, files=(), volume=None, udf=None,
-              simulate=False, keep_open=False, speed=0):
+              simulate=False, keep_open=False, append=False, speed=0):
     """The arguments of `pyro burn`, for an image file or else for files."""
     args = ["-d", device, "burn"]
     if simulate:
         args.append("--simulate")
     if keep_open:
         args.append("--keep-open")
+    if append:
+        args.append("--append")
     if speed:
         args += ["--speed", str(speed)]
     if image:

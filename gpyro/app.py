@@ -31,6 +31,8 @@ gridview > child:hover .row-button, gridview > child:selected .row-button {
 .low-buffer label { color: white; opacity: 1; }
 .dragging frame { background-color: #fffbe9; border: 2px solid #f2a900; }
 .dialog-body { padding: 36px 26px 18px 30px; }
+.dialog-body checkbutton label {
+    margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
 .dialog-title { font-weight: bold; font-size: 1.25em; }
 popover.menu separator {
     background-color: alpha(currentColor, 0.2); min-height: 1px; }

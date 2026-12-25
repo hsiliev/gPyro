@@ -46,6 +46,8 @@ class BurnPage(Gtk.Box):
         self._declined = False  # "No" to pyro's question
         self._then = None  # the burn that follows while the disc is erased
         self._agreed = False  # to erasing, and so to the burn after it
+        self._wipes = False  # this burn erases the disc first
+        self._needed = self.size  # bytes of the image, as last measured
         self._buffer = buffer.Watch()
         self._since = 0  # when the writing or the reading back began
         self._suggesting = False
@@ -214,9 +216,16 @@ class BurnPage(Gtk.Box):
         return disc.must_blank(found, "image" in self.source)
 
     def _erase_note(self):
-        if not self._erases(self._found):
-            return ""
-        return f"The {self._found.kind} will be erased first."
+        if self._erases(self._found):
+            return f"The {self._found.kind} will be erased first."
+        if not self._keeps_fit():
+            return f"It only fits if the {self._found.kind} is erased first."
+        return ""
+
+    def _keeps_fit(self):
+        """Whether the image fits beside what is on the disc."""
+        return (self._needed + (1 << 20) - 1) >> 20 <= self._found.free_mib \
+            or self._erases(self._found)
 
     def _advise(self):
         found = self._found
@@ -339,7 +348,8 @@ class BurnPage(Gtk.Box):
             if (check, look) != (self._checks, self._looks) or self.busy:
                 return
             # An older pyro cannot say: the files alone have to do.
-            reason = self._problem(device, size or self.size)
+            self._needed = size or self.size
+            reason = self._problem(device, self._needed)
             self._say_verdict(reason or self._erase_note())
             self.start.set_sensitive(not reason)
             self._headline("Cannot burn yet" if reason else "Ready to burn",
@@ -360,7 +370,7 @@ class BurnPage(Gtk.Box):
         device = self._device()
         where = mounts.point(device)
         if not where:
-            self._burn()
+            self._ask_about_old_files()
             return
 
         def unmounted(error):
@@ -380,17 +390,53 @@ class BurnPage(Gtk.Box):
             f"It is open at {where} and has to be unmounted before it can be "
             "written.", "Unmount", answered)
 
-    def _burn(self):
+    def _ask_about_old_files(self):
+        """Burn, having asked what becomes of files already on the disc."""
+        found = self._found
+        if (self.simulate.get_active()
+                or not disc.holds_files(found, "image" in self.source)):
+            self._burn()
+            return
+        choices = self._old_file_choices(found)
+
+        def picked(index):
+            if index is not None:
+                self._burn(choices[index][0])
+
+        dialogs.pick(
+            self.window, "This disc already has files",
+            f"The {found.kind} already holds files. What should happen to them?",
+            [choice for _, choice in choices], picked)
+
+    def _old_file_choices(self, found):
+        """[(what `_burn` calls it, how the dialog puts it)]"""
+        keep = ("keep", dialogs.Choice(
+            "Keep the old files",
+            "The disc shows old and new together. A new file replaces an old "
+            "one with the same name.", "Burn", possible=self._keeps_fit()))
+        if found.kind in disc.BLANKABLE:
+            return [keep, ("erase", dialogs.Choice(
+                "Erase the disc first",
+                "The old files are gone for good. The whole disc is free again.",
+                "Erase and burn", destructive=True))]
+        return [keep, ("hide", dialogs.Choice(
+            "Show only the new files",
+            "The old files stay on the disc, hidden, and still use space.",
+            "Burn", possible=self._keeps_fit()))]
+
+    def _burn(self, old=""):
+        """`old` is what was chosen for files on the disc: keep, erase, hide."""
         source = dict(self.source)
         if self.format:
             source["udf"] = self._udf()
         args = pyro.burn_args(
             self._device(), simulate=self.simulate.get_active(),
-            keep_open=self.keep_open.get_active(),
+            keep_open=self.keep_open.get_active(), append=old == "keep",
             speed=self.speeds.speed, **source)
         self.log.get_buffer().set_text("")
-        self._then, self._agreed = None, False
-        if self._erases(self._found):
+        self._then, self._agreed = None, bool(old)
+        self._wipes = old == "erase" or self._erases(self._found)
+        if self._wipes:
             self._erase(args)
         else:
             self._run(args, self._on_done, "Preparing…", self._running())
@@ -436,8 +482,8 @@ class BurnPage(Gtk.Box):
         """A blank drawing and no figures, for a burn about to start."""
         self._total, self._since = 0, GLib.get_monotonic_time()
         self._declined = False
-        free = (disc.room(self._found, "image" in self.source)
-                * SECTORS_PER_MIB)
+        free = (disc.BLANKABLE[self._found.kind] if self._wipes
+                else self._found.free_mib) * SECTORS_PER_MIB
         self._buffer = buffer.Watch()
         self._warn(False)
         self.spiral.burnt = spiral.Burnt(capacity=free)
@@ -540,7 +586,8 @@ class BurnPage(Gtk.Box):
 
     def _ask(self, warning):
         job = self.job
-        if self._agreed:
+        # The one thing not agreed to yet: keeping files would drop their UDF.
+        if self._agreed and "UDF" not in warning:
             job.answer(True)  # said with the yes to erasing
             return
         erasing = self._then is not None

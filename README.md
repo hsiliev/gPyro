@@ -64,14 +64,16 @@ is verified, red where sectors are bad. A buffer under 10% is pointed out in ora
 The kernel does not tell whether a drive writes Blu-ray or DVD+R
 discs, so for those `pyro` reports it when the burn starts.
 
-A burn overwrites what is on a DVD+RW, DVD-RAM, BD-RE or restricted overwrite
+If a disc left open already has files, gPyro asks what to do with them: keep them
+beside the new ones, erase the disc first (CD-RW, DVD-RW), or show only the new
+ones. A burn overwrites what is on a DVD+RW, DVD-RAM, BD-RE or restricted overwrite
 DVD-RW, formatting it if needed. A CD-RW or sequential DVD-RW that is closed, or that
 holds something when an image is burned, is erased first, if you agree. A mounted disc is unmounted first, if you agree. Before anything is written, gPyro shows the warning of `pyro` and asks. `pyro`
 runs as a separate process, so a crash of the window does not stop a burn.
 
 ## Not implemented
 
-- Audio CDs and appending to a disc.
+- Audio CDs.
 - Blanking or formatting on its own.
 - Creating, renaming or moving folders inside a compilation.
 

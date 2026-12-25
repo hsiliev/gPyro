@@ -100,6 +100,38 @@ class DialogTest(unittest.TestCase):
         self.assertEqual(self.answers, [False])
         self.assertFalse(dialog.get_visible())
 
+    CHOICES = (
+        dialogs.Choice("Keep them", "Both are shown.", "Burn", possible=False),
+        dialogs.Choice("Erase first", "Gone for good.", "Erase and burn",
+                       destructive=True),
+        dialogs.Choice("Hide them", "Still use space.", "Burn"))
+
+    def pick(self):
+        before = self.shown()
+        dialogs.pick(self.parent, "It has files", "What now?", self.CHOICES,
+                     self.answers.append)
+        pump()
+        dialog = next(d for d in self.shown() if d not in before)
+        return dialog, list(widgets(dialog.get_child(), Gtk.CheckButton))
+
+    def test_a_choice_names_the_button_and_marks_what_destroys(self):
+        dialog, radios = self.pick()
+        self.assertEqual([r.get_sensitive() for r in radios], [False, True, True])
+        self.assertEqual([r.get_active() for r in radios], [False, True, False])
+        action = self.button(dialog, "Erase and burn")
+        self.assertTrue(action.has_css_class("destructive-action"))
+        radios[2].set_active(True)
+        self.assertEqual(action.get_label(), "Burn")
+        self.assertFalse(action.has_css_class("destructive-action"))
+        self.assertIs(dialog.get_focus(), self.button(dialog, "Cancel"))
+        action.emit("clicked")
+        self.assertEqual(self.answers, [2])
+
+    def test_cancelling_a_choice_picks_nothing(self):
+        dialog, _ = self.pick()
+        self.button(dialog, "Cancel").emit("clicked")
+        self.assertEqual(self.answers, [None])
+
     def test_an_error_only_has_to_be_closed(self):
         dialogs.error(self.parent, "Cannot save", "The folder is full.")
         pump()

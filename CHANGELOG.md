@@ -13,6 +13,9 @@ Each release takes its notes from here: add a section `## <version>` before tagg
   through, with a button to put them back. Your own files are not touched.
 - Removes with a cross on the row or tile, or the Delete key, with Undo.
 
+- Asks what to do with files already on a disc that was left open: keep them,
+  erase the disc first, or show only the new ones.
+
 A compilation saved with parts left out does not open in 0.1.0.
 
 **Install**
@@ -52,5 +55,5 @@ Burning is done by `pyro`, which is a package of its own. Take
 
 **Known limits**
 
-- Audio CDs and appending are not offered.
+- Audio CDs are not offered.
 - Blanking and formatting on their own are not offered; a burn does them as needed.

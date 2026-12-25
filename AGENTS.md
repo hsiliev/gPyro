@@ -125,10 +125,9 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 - Errors are lines starting `pyro: `. Exit status: 0 done, 1 failed, 2 wrong
   usage, 3 written but not verified.
 - SIGINT ends a burn safely and unlocks the tray.
-- Files are passed as `SOURCE=/TARGET`, split at the last `=`. A target that
-  holds `=` is passed as `SOURCE=//TARGET`, which needs `pyro` 0.0.4
-  (`pyro.keeps_equals`); with an older one the `=` becomes `_`. `pyro.NEEDED` is
-  still 0.0.3: raise it, and `control`, when 0.0.4 is released.
+- Files are passed as `SOURCE=/TARGET`, split at the last `=`, or as
+  `SOURCE=//TARGET` for a target that holds one. A 0.0.3 of `pyro` released
+  before this finds no such file and writes nothing.
 
 ## Compilation files
 

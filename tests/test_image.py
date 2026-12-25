@@ -33,7 +33,6 @@ class ImageTest(unittest.TestCase):
         self.every = {os.path.relpath(os.path.join(folder, name), self.source)
                       for folder, folders, files in os.walk(self.source)
                       for name in folders + files}
-        self.keeps_equals = pyro.keeps_equals(PROGRAM)
 
     def read(self, *arguments):
         return subprocess.run(["isoinfo", "-R", *arguments], check=True,
@@ -43,8 +42,8 @@ class ImageTest(unittest.TestCase):
     def check(self, compilation, expected, told):
         """The image holds `expected`, paths in the source, with their bytes."""
         image = f"{self.root}/image.iso"
-        subprocess.run([PROGRAM, "iso", "-o", image, *compilation.arguments(
-            self.keeps_equals)], check=True, capture_output=True)
+        subprocess.run([PROGRAM, "iso", "-o", image, *compilation.arguments()],
+                       check=True, capture_output=True)
         found = self.read("-f", "-i", image).decode().splitlines()
         self.assertEqual(sorted(found), sorted(f"/{p}" for p in expected), told)
         for path in expected:
@@ -55,8 +54,6 @@ class ImageTest(unittest.TestCase):
                                      file.read(), told)
 
     def test_random_ticks_and_deletes(self):
-        if not self.keeps_equals:
-            self.skipTest("this pyro cannot keep a name with =")
         for seed in range(60):
             self.run_sequence(random.Random(seed), seed)
 
@@ -87,7 +84,7 @@ class ImageTest(unittest.TestCase):
         if there & ticked:
             self.check(compilation, there & ticked, (seed, done))
         else:
-            self.assertEqual(compilation.arguments(self.keeps_equals), [],
+            self.assertEqual(compilation.arguments(), [],
                              (seed, done))
 
 

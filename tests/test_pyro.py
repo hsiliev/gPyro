@@ -133,13 +133,6 @@ class JobTest(unittest.TestCase):
         with self.assertRaisesRegex(pyro.PyroError, "no sysfs"):
             pyro.list_drives(failing)
 
-    def test_which_pyro_keeps_an_equals_sign_in_a_name(self):
-        for version, kept in (("0.0.3", False), ("0.0.4", True), ("1.0.0", True),
-                              ("x", False)):
-            path = program(self, f"#!/bin/sh\necho 'pyro {version}'\n")
-            self.assertEqual(pyro.keeps_equals(path), kept, version)
-        self.assertFalse(pyro.keeps_equals("/nonexistent/pyro"))
-
     def test_arguments(self):
         # Unless asked: a real write, a closed disc; verification is never left out.
         self.assertEqual(pyro.burn_args("/dev/sr9", image="a.iso"),

@@ -138,18 +138,17 @@ class Compilation:
         self.entries.append(entry)
         return entry
 
-    def arguments(self, keeps_equals=False):
-        """The entries as pyro takes them. Unless it `keeps_equals`, a "=" in
-        a name given by itself becomes "_"."""
+    def arguments(self):
+        """The entries as pyro takes them."""
         wanted = self.on_disc()
         missing = [e.source for e in wanted if not os.path.lexists(e.source)]
         if missing:
             raise CompilationError("no longer there: " + ", ".join(missing))
         return [_argument(source, target) for entry in wanted
                 for source, target in self._pieces(
-                    entry, entry.source, entry.target, "", keeps_equals)]
+                    entry, entry.source, entry.target, "")]
 
-    def _pieces(self, entry, source, target, part, keeps_equals):
+    def _pieces(self, entry, source, target, part):
         """[(source, target)] that put `part` of the entry on the disc."""
         out = entry.excluded()
         if not any(below(each, part) for each in out):
@@ -158,9 +157,7 @@ class Compilation:
         for name, path, _ in _inside(source):
             inner = f"{part}/{name}" if part else name
             if inner not in out:
-                name = name if keeps_equals else name.replace("=", "_")
-                pieces += self._pieces(entry, path, f"{target}/{name}", inner,
-                                       keeps_equals)
+                pieces += self._pieces(entry, path, f"{target}/{name}", inner)
         # Nothing of it is wanted, but the folder itself is.
         return pieces or [(self._an_empty_folder(), target)]
 

@@ -16,7 +16,6 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 NEEDED = (0, 0, 3)  # the first pyro that says how far verification has got
-EQUALS = (0, 0, 4)  # the first that takes a name with "=" on the disc
 QUESTION = "Type yes to continue:"
 # How far a burn has got, by the event it gives. An older pyro of the same
 # version does not say the sector: done and total are then None.
@@ -92,8 +91,8 @@ def _progress(text):
     return None
 
 
-def version(program):
-    """(major, minor, patch) of `program`, or None if it does not say."""
+def require(program):
+    """Raise PyroError unless `program` is a pyro new enough to use."""
     try:
         process = Gio.Subprocess.new(
             [program, "--version"],
@@ -102,26 +101,12 @@ def version(program):
     except GLib.Error as error:
         raise PyroError(error.message) from error
     match = re.fullmatch(r"pyro (\d+)\.(\d+)\.(\d+)", out.strip())
-    return tuple(map(int, match.groups())) if match else None
-
-
-def require(program):
-    """Raise PyroError unless `program` is a pyro new enough to use."""
-    found = version(program)
-    if found and found >= NEEDED:
+    if match and tuple(map(int, match.groups())) >= NEEDED:
         return
-    told = ("is {}.{}.{}".format(*found) if found
-            else "does not tell its version")
+    found = ("is {}.{}.{}".format(*match.groups()) if match
+             else "does not tell its version")
     needed = ".".join(map(str, NEEDED))
-    raise PyroError(f"pyro {needed} or later is needed; {program} {told}")
-
-
-def keeps_equals(program):
-    """Whether it can put a name with "=" on a disc."""
-    try:
-        return (version(program) or ()) >= EQUALS
-    except PyroError:
-        return False
+    raise PyroError(f"pyro {needed} or later is needed; {program} {found}")
 
 
 def list_drives(program):

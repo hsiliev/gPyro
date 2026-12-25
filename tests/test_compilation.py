@@ -95,10 +95,11 @@ class LeaveOutTest(unittest.TestCase):
 
     def given(self):
         """What pyro is given: (source in the test's folder, path on the disc)."""
-        pairs = (argument.rsplit("=", 1) for argument in
-                 self.compilation.arguments())
+        pairs = (argument.rsplit("=//" if "=//" in argument else "=", 1)
+                 for argument in self.compilation.arguments())
         return sorted((os.path.relpath(source, self.root)
-                       if source.startswith(self.root) else "empty", target)
+                       if source.startswith(self.root) else "empty",
+                       "/" + target.lstrip("/"))
                       for source, target in pairs)
 
     def test_what_was_added_can_stay_listed_and_off_the_disc(self):
@@ -129,7 +130,7 @@ class LeaveOutTest(unittest.TestCase):
         self.entry.untick()
         self.assertTrue(self.entry.off and self.entry.is_off("day=1/a"))
         self.entry.tick("day=1/a")
-        self.assertEqual(self.given(), [("p/day=1/a", "/p/day_1/a")])
+        self.assertEqual(self.given(), [("p/day=1/a", "/p/day=1/a")])
         self.assertEqual([self.entry.is_off(p) for p in ("", "day=1", "notes")],
                          [False, False, True])
         self.assertEqual([self.entry.is_mixed(p) for p in ("", "day=1", "day=1/a")],
@@ -139,7 +140,7 @@ class LeaveOutTest(unittest.TestCase):
         self.entry.untick("day=1")
         self.entry.tick("day=1/b")
         self.assertEqual(self.given(), [("p/day2", "/p/day2"),
-                                        ("p/day=1/b", "/p/day_1/b"),
+                                        ("p/day=1/b", "/p/day=1/b"),
                                         ("p/notes", "/p/notes")])
 
     def test_ticking_a_folder_ticks_all_in_it(self):
@@ -167,17 +168,16 @@ class LeaveOutTest(unittest.TestCase):
             self.assertEqual(json.load(file)["version"], 4)
         self.assertEqual(Compilation.load(path).entries[0].removed, ["day=1"])
 
-    def test_a_newer_pyro_keeps_an_equals_sign_in_a_name(self):
+    def test_an_equals_sign_in_a_name_is_kept(self):
         self.entry.leave_out("notes")
-        given = self.compilation.arguments(keeps_equals=True)
+        given = self.compilation.arguments()
         self.assertIn(f"{self.root}/p/day=1=//p/day=1", given)
-        self.assertIn(f"{self.root}/p/day2=/p/day2", given)  # as before
+        self.assertIn(f"{self.root}/p/day2=/p/day2", given)  # without one
 
     def test_the_rest_of_the_folder_is_given_piece_by_piece(self):
         self.entry.leave_out("day=1/a")
-        # "=" cannot be in a name on the disc.
         self.assertEqual(self.given(), [("p/day2", "/p/day2"),
-                                        ("p/day=1/b", "/p/day_1/b"),
+                                        ("p/day=1/b", "/p/day=1/b"),
                                         ("p/notes", "/p/notes")])
         self.assertTrue(os.path.exists(f"{self.root}/p/day=1/a"))
 

@@ -2,6 +2,23 @@
 
 Each release takes its notes from here: add a section `## <version>` before tagging.
 
+## 0.2.0
+
+**New since 0.1.0**
+
+- Erases a used CD-RW or DVD-RW before writing it, after asking, instead of
+  refusing it.
+- Points out in orange a drive buffer that has fallen under 10% while writing.
+
+**Install**
+
+Take `pyro_0.0.3_amd64.deb` from the
+[libpyro releases](https://github.com/hsiliev/libpyro/releases), as it is now:
+an earlier download of the same version lacks what gPyro uses to show bad
+sectors and to count the file system. Then install both:
+
+    sudo apt install --reinstall ./pyro_0.0.3_amd64.deb ./gpyro_0.2.0_all.deb
+
 ## 0.1.0
 
 The first release of gPyro, a disc burning application for Linux Mint 22 or later.
@@ -13,12 +30,10 @@ The first release of gPyro, a disc burning application for Linux Mint 22 or late
 - Shows the smallest disc that holds the files, from CD to BD XL, on one bar; a
   disc can be picked and kept. The file system counts too.
 - Offers to unmount a mounted disc before writing it.
-- Erases a used CD-RW or DVD-RW before writing it, after asking.
 - Burns a compilation or an `.iso` or `.img` image, proposing settings that fit
   the disc, at the slowest speed unless you pick another, and always verifies.
 - Shows the burn on a disc: yellow as far as it is written, green as far as it
   is verified, red where sectors are bad, with the laser where it is.
-- Points out in orange a drive buffer that has fallen under 10%.
 - Saves and opens compilations (`.gpyro`), which the file manager shows with
   gPyro's icon and opens with it.
 

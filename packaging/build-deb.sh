@@ -2,7 +2,7 @@
 # usage: packaging/build-deb.sh [version]   (a leading "v" is stripped)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-V="${1:-0.1.0}"; V="${V#v}"
+V="${1:-0.2.0}"; V="${V#v}"
 ID=io.github.hsiliev.gPyro
 R="build/gpyro_${V}_all"
 rm -rf build

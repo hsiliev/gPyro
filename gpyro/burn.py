@@ -663,13 +663,10 @@ class BurnPage(Gtk.Box):
         self._warn(False)
         burnt = self.spiral.burnt
         burnt.head = None
-        if status in (0, 3):
-            burnt.written = self._total
-        if status == 0 and not self._simulated:
-            burnt.verified = self._total
-        if status == 3:
-            burnt.verified = 0  # not to be taken for checked
         if status == 0:
+            burnt.written = self._total
+            if not self._simulated:
+                burnt.verified = self._total
             self._figures(1, "written" if self._simulated else "read back",
                           "0 min", self._bad_places())
         else:
@@ -686,9 +683,6 @@ class BurnPage(Gtk.Box):
             if self._simulated:
                 return "Test write finished", "Nothing was written to the disc."
             return "Burned and verified", "The disc holds exactly what was sent."
-        if status == 3:
-            return ("Written, but it could not be verified.",
-                    "The details say why.")
         return self._failure(error), "The details say what happened."
 
     def _failure(self, error):

@@ -123,7 +123,7 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
   Do not replace this with `-y`.
   The one exception to asking is the burn after an erase (see Erasing).
 - Errors are lines starting `pyro: `. Exit status: 0 done, 1 failed, 2 wrong
-  usage, 3 written but not verified.
+  usage.
 - SIGINT ends a burn safely and unlocks the tray.
 - Files are passed as `--map SOURCE /TARGET`, three arguments each, so that
   nothing in a name is read as anything but the name.

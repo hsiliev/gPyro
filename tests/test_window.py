@@ -715,7 +715,6 @@ class WindowTest(unittest.TestCase):
 
     def test_a_burn_shows_how_it_ends(self):
         for status, said in ((0, "Burned and verified"),
-                             (3, "could not be verified"),
                              (1, "Failed: pyro stopped unexpectedly")):
             self.file("pyro.status", str(status))
             page = self.burn()
@@ -1396,11 +1395,6 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(page.spiral.burnt.written, 400)  # of 1000 sectors
             page.cancel.emit("clicked")
             wait_until(lambda: not page.busy)
-
-    def test_what_could_not_be_verified_is_not_shown_as_verified(self):
-        self.file("pyro.status", "3")
-        page = self.finished_burn()
-        self.assertEqual(page.spiral.burnt.verified, 0)
 
     def test_the_header_adds_files_or_folders_to_the_compilation(self):
         buttons = self.window.add_buttons

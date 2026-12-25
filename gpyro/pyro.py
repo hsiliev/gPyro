@@ -199,7 +199,7 @@ class Job:
     """A running pyro command.
 
     on_event(event) gets the events of Parser; on_done(status, error) gets
-    the exit status (0 done, 3 written but not verified) and pyro's message.
+    the exit status (0 done) and pyro's message.
     """
 
     def __init__(self, program, args, on_event, on_done):
@@ -260,6 +260,6 @@ class Job:
         process.wait_finish(result)
         status = process.get_exit_status() if process.get_if_exited() else -1
         error = self._error
-        if status not in (0, 3) and not error:
+        if status != 0 and not error:
             error = "pyro stopped unexpectedly"
         self._on_done(status, error)

@@ -25,6 +25,9 @@ the real `pyro` and is skipped without it. The window tests are skipped without 
 runs them under `xvfb-run`. They drive an unshown window and answer the dialogs themselves,
 so `window.close()` does nothing there: emit `close-request`.
 
+**A test must not put a window on the screen**: the owner works on the machine meanwhile.
+Import `tests.hidden` before Gtk; it starts `gtk4-broadwayd` and uses that display.
+
 ## Quality
 
 The owner's tools are in `~/workspace`: `crapper` (keep every function under CRAP 10), `dryer`

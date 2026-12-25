@@ -6,6 +6,8 @@ import os
 import sys
 import tempfile
 
+import tests.hidden  # noqa: F401  (before Gtk)
+
 import gi
 
 gi.require_version("Gtk", "4.0")

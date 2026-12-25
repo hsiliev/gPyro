@@ -1,6 +1,8 @@
 import unittest
 import xml.etree.ElementTree as ET
 
+import tests.hidden  # noqa: F401  (before Gtk)
+
 import gi
 
 gi.require_version("Gdk", "4.0")

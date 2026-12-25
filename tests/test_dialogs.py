@@ -1,6 +1,8 @@
 import unittest
 from unittest import mock
 
+import tests.hidden  # noqa: F401  (before Gtk)
+
 import gi
 
 gi.require_version("Gtk", "4.0")

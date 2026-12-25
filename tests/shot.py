@@ -28,6 +28,7 @@ def snap(window, path):
 # Stands in for pyro: screenshots show a made-up drive and touch none.
 PYRO = """#!/bin/sh
 case "$*" in
+--version) echo 'pyro 0.0.3';;
 drives) echo '/dev/sr0  ATAPI iHBS112 2';;
 *info) echo 'ATAPI iHBS112 2'; echo 'DVD+R, blank, 4482 MiB free'
    echo 'Write speeds: 3324, 5540, 11080, 16620, 22160 kB/s';;

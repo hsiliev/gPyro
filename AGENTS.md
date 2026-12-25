@@ -101,14 +101,16 @@ gPyro runs `pyro` as a separate process, so a crash of the window does not stop
 the writing. It is found as `$PYRO`, else `pyro` on `PATH`, else
 `../libpyro/target/release/pyro` (`cargo build --release` there).
 
+gPyro needs `pyro` 0.0.3 or later (`pyro.NEEDED`, and `Recommends` in `packaging/control`):
+it asks `--version` before listing drives.
+
 `pyro` has no machine readable output, so `pyro.py` depends on its text. The
 sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 
 - `drives` prints `DEVICE  VENDOR MODEL FIRMWARE` to stdout; `-d DEV info`
   prints the drive on the first line, then the disc.
 - `burn` writes everything to stderr. Progress is `\rwriting NN%  buffer NN%`,
-  then `\rverifying NN%` (pyro after 0.0.2; before that the verify bar only
-  pulses). Neither ends its line.
+  then `\rverifying NN%`. Neither ends its line.
 - Before destroying data it asks `Type yes to continue:` and reads stdin. gPyro
   shows the lines before it in a dialog and answers only what the user chose.
   Do not replace this with `-y`.

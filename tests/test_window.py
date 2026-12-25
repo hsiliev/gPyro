@@ -26,6 +26,7 @@ from gpyro.window import MainWindow  # noqa: E402
 
 FAKE = r"""#!/bin/sh
 case "$*" in
+--version) cat "$0.version" 2>/dev/null || echo 'pyro 0.0.3';;
 drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
 *info) echo 'FAKE BURNER 1'
    cat "$0.disc" 2>/dev/null || echo 'DVD+RW, blank, 4483 MiB free';;
@@ -662,6 +663,13 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(page.status.get_label(), "Failed: cancelled.")
         self.assertEqual(self.icons, ["dialog-warning"])  # data can be lost
 
+
+    def test_an_old_pyro_is_not_used(self):
+        self.file("pyro.version", "pyro 0.0.2\n")
+        self.window.show_burn(image=self.file("a.iso"))
+        page = self.window.page
+        self.assertIn("pyro 0.0.3 or later is needed", page.status.get_label())
+        self.assertFalse(page.start.get_sensitive())
 
     def fit(self, disc="DVD+RW, blank, 4483 MiB free", files=(("a.txt", "abc"),)):
         """An editor that has seen the drive and counted its files."""

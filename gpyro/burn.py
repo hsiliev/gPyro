@@ -322,7 +322,6 @@ class BurnPage(Gtk.Box):
 
     def _on_done(self, status, error):
         self.job = None
-        self.bars.stop()
         self._set_running(False)
         if status in (0, 3):
             self.bars.done(status == 0 and not self._simulated)

@@ -110,11 +110,12 @@ class JobTest(unittest.TestCase):
         self.assertEqual(results, [(101, "pyro stopped unexpectedly")])
 
     def test_drives(self):
-        path = program(self, "echo '/dev/sr9  ACME BURNER   1 X1'\n")
+        answers = "[ \"$1\" = --version ] && exec echo 'pyro 0.0.3'\n"
+        path = program(self, answers + "echo '/dev/sr9  ACME BURNER   1 X1'\n")
         self.assertEqual(pyro.list_drives(path), [("/dev/sr9", "ACME BURNER 1 X1")])
         with self.assertRaises(pyro.PyroError):
             pyro.list_drives("/nonexistent/pyro")
-        failing = program(self, "echo 'pyro: no sysfs' >&2\nexit 1\n")
+        failing = program(self, answers + "echo 'pyro: no sysfs' >&2\nexit 1\n")
         with self.assertRaisesRegex(pyro.PyroError, "no sysfs"):
             pyro.list_drives(failing)
 
@@ -133,6 +134,20 @@ class JobTest(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.isfile(pyro.find_program()), "pyro is not built")
+class VersionTest(unittest.TestCase):
+    def test_pyro_must_be_new_enough(self):
+        for version in ("0.0.3", "0.1.0", "1.0.0"):
+            pyro.require(program(self, f"echo 'pyro {version}'\n"))
+        for body, found in (("echo 'pyro 0.0.2'\n", "is 0.0.2"),
+                            ("exit 2\n", "does not tell its version")):
+            old = program(self, body)
+            with self.assertRaisesRegex(pyro.PyroError,
+                                        f"0.0.3 or later is needed; {old} {found}"):
+                pyro.require(old)
+        with self.assertRaises(pyro.PyroError):
+            pyro.require("/nonexistent/pyro")
+
+
 class RealPyroTest(unittest.TestCase):
     """Builds an image file, so no drive is touched."""
 

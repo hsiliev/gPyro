@@ -15,6 +15,7 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib
 
+NEEDED = (0, 0, 3)  # the first pyro that says how far verification has got
 QUESTION = "Type yes to continue:"
 # How far a burn has got, by the event it gives.
 PROGRESS = {"progress": re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%"),
@@ -81,8 +82,30 @@ def _progress(text):
     return None
 
 
+def require(program):
+    """Raise PyroError unless `program` is a pyro new enough to use."""
+    try:
+        process = Gio.Subprocess.new(
+            [program, "--version"],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        _, out, _ = process.communicate_utf8(None, None)
+    except GLib.Error as error:
+        raise PyroError(error.message) from error
+    match = re.fullmatch(r"pyro (\d+)\.(\d+)\.(\d+)", out.strip())
+    if match and tuple(map(int, match.groups())) >= NEEDED:
+        return
+    found = ("is {}.{}.{}".format(*match.groups()) if match
+             else "does not tell its version")
+    needed = ".".join(map(str, NEEDED))
+    raise PyroError(f"pyro {needed} or later is needed; {program} {found}")
+
+
 def list_drives(program):
-    """[(device, name)]. Blocks, but pyro only reads sysfs for this."""
+    """[(device, name)]. Blocks, but pyro only reads sysfs for this.
+
+    Every use of pyro starts here, so an old one is refused here.
+    """
+    require(program)
     try:
         process = Gio.Subprocess.new(
             [program, "drives"],

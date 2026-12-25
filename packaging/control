@@ -4,7 +4,7 @@ Section: utils
 Priority: optional
 Architecture: all
 Depends: python3, python3-gi, gir1.2-gtk-4.0 (>= 4.10), librsvg2-common
-Recommends: pyro
+Recommends: pyro (>= 0.0.3)
 Maintainer: Hristo Iliev <hsiliev@gmail.com>
 Homepage: https://github.com/hsiliev/gPyro
 Description: CD, DVD and Blu-ray burning application

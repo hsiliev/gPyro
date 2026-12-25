@@ -17,7 +17,8 @@ It adds `gpyro` to the command line and the app menu. Build it yourself with
 `packaging/build-deb.sh <version>`. It needs Linux Mint 22 or later (GTK 4.10).
 
 The package does not contain `pyro`, which does the burning. There is no `pyro`
-package yet: build it from libpyro and put it on `PATH`:
+package yet, and gPyro needs `pyro` 0.0.3 or later: get it from the releases of
+libpyro, or build it, and put it on `PATH`:
 
     cargo build --release
     sudo install target/release/pyro /usr/local/bin/

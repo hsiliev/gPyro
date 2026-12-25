@@ -15,6 +15,7 @@ Each release takes its notes from here: add a section `## <version>` before tagg
 - Removes what is selected from the list with a bin button or the Delete key.
 - On the burn screen, what was already on the disc is violet grey instead of
   looking empty, and coloured squares on the figures say what the colours are.
+- Keeps a "=" in names, which 0.1.0 replaced with "_".
 - Asks what to do with files already on a disc that was left open: keep them,
   erase the disc first, or show only the new ones.
 
@@ -25,7 +26,7 @@ A compilation saved with something taken off does not open in 0.1.0.
 Take `pyro_0.0.3_amd64.deb` from the
 [libpyro releases](https://github.com/hsiliev/libpyro/releases), as it is now:
 an earlier download of the same version lacks what gPyro uses to show bad
-sectors, to count the file system and to keep a "=" in a name. Then install both:
+sectors, to count the file system and to take the files. Then install both:
 
     sudo apt install --reinstall ./pyro_0.0.3_amd64.deb ./gpyro_0.2.0_all.deb
 

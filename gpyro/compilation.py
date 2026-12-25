@@ -127,14 +127,12 @@ class Compilation:
         name = os.path.basename(chosen)
         if not name:
             raise CompilationError("the whole file system cannot be added")
-        # pyro reads SOURCE=TARGET, so a target cannot hold "=".
-        target = name.replace("=", "_")
-        same = [e for e in self.entries if e.target == target]
+        same = [e for e in self.entries if e.target == name]
         if same and not same[0].off:
-            raise CompilationError(f"{target} is already on the disc")
+            raise CompilationError(f"{name} is already on the disc")
         for old in same:
             self.entries.remove(old)
-        entry = Entry(source, target)
+        entry = Entry(source, name)
         self.entries.append(entry)
         return entry
 
@@ -144,9 +142,11 @@ class Compilation:
         missing = [e.source for e in wanted if not os.path.lexists(e.source)]
         if missing:
             raise CompilationError("no longer there: " + ", ".join(missing))
-        return [_argument(source, target) for entry in wanted
+        return [argument for entry in wanted
                 for source, target in self._pieces(
-                    entry, entry.source, entry.target, "")]
+                    entry, entry.source, entry.target, "")
+                # Two arguments of its own: nothing in a name is read.
+                for argument in ("--map", source, f"/{target}")]
 
     def _pieces(self, entry, source, target, part):
         """[(source, target)] that put `part` of the entry on the disc."""
@@ -195,11 +195,6 @@ class Compilation:
         return result
 
 
-def _argument(source, target):
-    """pyro splits at the last "=", or at "=//" for a target that holds one."""
-    return f"{source}=//{target}" if "=" in target else f"{source}=/{target}"
-
-
 def _saved(entry):
     """An entry as the file has it, with only what is not the usual."""
     saved = {"source": entry.source, "target": entry.target}
@@ -223,7 +218,7 @@ def _version(entries):
 def _valid(entry):
     return (isinstance(entry.source, str) and os.path.isabs(entry.source)
             and isinstance(entry.target, str) and entry.target not in ("", ".", "..")
-            and "/" not in entry.target and "=" not in entry.target
+            and "/" not in entry.target
             and isinstance(entry.off, bool)
             and _are_parts(entry.left_out) and _are_parts(entry.removed))
 

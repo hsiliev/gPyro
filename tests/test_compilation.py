@@ -16,13 +16,24 @@ class CompilationTest(unittest.TestCase):
         with open(self.file, "w") as file:
             file.write("abc")
 
+    def test_an_added_name_keeps_its_equals_sign(self):
+        path = os.path.join(os.path.dirname(self.file), "n=1")
+        with open(path, "w") as file:
+            file.write("x")
+        compilation = Compilation()
+        compilation.add(path)
+        self.assertEqual(compilation.arguments(), ["--map", path, "/n=1"])
+        saved = path + ".gpyro"
+        compilation.save(saved)
+        self.assertEqual(Compilation.load(saved).arguments(), compilation.arguments())
+
     def test_saved_and_loaded(self):
         compilation = Compilation("BACKUP")
         compilation.add(self.file)
         path = os.path.join(self.folder, "c.gpyro")
         compilation.save(path)
         self.assertEqual(Compilation.load(path), compilation)
-        self.assertEqual(compilation.arguments(), [f"{self.file}=/a.txt"])
+        self.assertEqual(compilation.arguments(), ["--map", self.file, "/a.txt"])
 
     def test_a_version_1_file_loads_without_its_file_system(self):
         path = os.path.join(self.folder, "old.gpyro")
@@ -95,12 +106,11 @@ class LeaveOutTest(unittest.TestCase):
 
     def given(self):
         """What pyro is given: (source in the test's folder, path on the disc)."""
-        pairs = (argument.rsplit("=//" if "=//" in argument else "=", 1)
-                 for argument in self.compilation.arguments())
+        given = self.compilation.arguments()
+        self.assertEqual(given[::3], ["--map"] * (len(given) // 3))
         return sorted((os.path.relpath(source, self.root)
-                       if source.startswith(self.root) else "empty",
-                       "/" + target.lstrip("/"))
-                      for source, target in pairs)
+                       if source.startswith(self.root) else "empty", target)
+                      for source, target in zip(given[1::3], given[2::3]))
 
     def test_what_was_added_can_stay_listed_and_off_the_disc(self):
         self.entry.leave_out("notes")
@@ -168,11 +178,9 @@ class LeaveOutTest(unittest.TestCase):
             self.assertEqual(json.load(file)["version"], 4)
         self.assertEqual(Compilation.load(path).entries[0].removed, ["day=1"])
 
-    def test_an_equals_sign_in_a_name_is_kept(self):
+    def test_the_names_are_given_as_they_are(self):
         self.entry.leave_out("notes")
-        given = self.compilation.arguments()
-        self.assertIn(f"{self.root}/p/day=1=//p/day=1", given)
-        self.assertIn(f"{self.root}/p/day2=/p/day2", given)  # without one
+        self.assertIn(("p/day=1", "/p/day=1"), self.given())
 
     def test_the_rest_of_the_folder_is_given_piece_by_piece(self):
         self.entry.leave_out("day=1/a")

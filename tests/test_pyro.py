@@ -197,7 +197,7 @@ class RealPyroTest(unittest.TestCase):
                            check=True)
             listed = subprocess.run([tool, "ls", "--image", image], check=True,
                                     capture_output=True, text=True).stdout
-            for path in ("a_b/inside", "x.iso", "n_1"):
+            for path in ("a=b/inside", "x.iso", "n=1"):
                 self.assertIn(path, listed)
 
 

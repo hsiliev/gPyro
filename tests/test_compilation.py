@@ -101,6 +101,30 @@ class LeaveOutTest(unittest.TestCase):
                        if source.startswith(self.root) else "empty", target)
                       for source, target in pairs)
 
+    def test_what_was_added_can_stay_listed_and_off_the_disc(self):
+        self.entry.leave_out("notes")
+        self.entry.off = True
+        self.assertEqual(self.compilation.arguments(), [])
+        path = f"{self.root}/off.gpyro"
+        self.compilation.save(path)
+        with open(path) as file:
+            # Version 4: an older gPyro would burn what is crossed out.
+            self.assertEqual(json.load(file)["version"], 4)
+        entry = Compilation.load(path).entries[0]
+        self.assertEqual((entry.off, entry.left_out), (True, ["notes"]))
+
+    def test_what_is_off_the_disc_may_be_gone_from_the_computer(self):
+        other = self.compilation.add(f"{self.root}/p/notes")
+        other.off = True
+        os.remove(other.source)
+        self.assertEqual(self.given(), [("p", "/p")])
+
+    def test_adding_takes_the_place_of_what_is_crossed_out(self):
+        self.entry.off = True
+        again = self.compilation.add(f"{self.root}/p")
+        self.assertEqual(self.compilation.entries, [again])
+        self.assertFalse(again.off)
+
     def test_the_rest_of_the_folder_is_given_piece_by_piece(self):
         self.entry.leave_out("day=1/a")
         # "=" cannot be in a name on the disc.

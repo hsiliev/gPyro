@@ -131,15 +131,17 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 `.gpyro` files are JSON:
 
 ```json
-{"version": 3, "volume": "DATA",
+{"version": 4, "volume": "DATA",
  "entries": [{"source": "/home/me/photos", "target": "photos",
-              "left_out": ["2019/raw"]}]}
+              "left_out": ["2019/raw"], "off": true}]}
 ```
 
 Every target is a name in the root folder of the disc. `left_out` names files and folders
-inside the source that stay off the disc. A file with nothing left out is saved as version 2,
-without it, so that 0.1.0 opens it. A change of the format needs a new `version`, and old
-files should still load: version 1 also had `udf`, which is ignored.
+inside the source that stay off the disc; `off` keeps the whole entry off it, still
+listed. Adding something of the same name takes the place of such an entry. A file is
+saved with the lowest version that says it all: 4 for `off`, 3 for `left_out`, else 2,
+which 0.1.0 opens. A change of the format needs a new `version`, and old files should
+still load: version 1 also had `udf`, which is ignored.
 
 `pyro` cannot exclude, so `Compilation.arguments` lists the rest of such a folder piece by
 piece, and gives an empty temporary folder for one with nothing left in it. Only the folders

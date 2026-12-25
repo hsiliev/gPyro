@@ -20,8 +20,6 @@ class EditorPage(Gtk.Box):
         self.dirty = False
         self._sizes = {}  # path -> bytes, filled in by threads
         self._counting = set()  # the paths being counted
-        self._removed = []  # (position, node) of the last removal
-        self._undo_ends = 0  # the timer that takes "Undo" away
         self._measured_for = None  # what pyro was last asked the size of
         self._extra = 0  # bytes of the file system around those files
         self._colours = 0  # given out so far
@@ -58,7 +56,6 @@ class EditorPage(Gtk.Box):
         self.drop_area = Gtk.Overlay(child=frame)
         self.hint = hint.Hint()
         self.drop_area.add_overlay(self.hint)
-        self.drop_area.add_overlay(self._undo_bar())
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._on_key)
         self.views.add_controller(keys)
@@ -121,7 +118,6 @@ class EditorPage(Gtk.Box):
             self.window.open_dropped(paths)
 
     def add_paths(self, paths):
-        self.undo.set_visible(False)  # its place may be taken now
         entries, errors = [], []
         for path in paths:
             try:
@@ -129,6 +125,7 @@ class EditorPage(Gtk.Box):
                 self.dirty = True
             except CompilationError as error:
                 errors.append(str(error))
+        self._drop_replaced()
         self._add_nodes(entries)
         if errors:
             dialogs.error(self.window, "Not everything was added",
@@ -176,16 +173,11 @@ class EditorPage(Gtk.Box):
     def _chosen(self, files: Gio.ListModel):
         self.add_paths([f.get_path() for f in files if f.get_path()])
 
-    def _undo_bar(self):
-        self.undo = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER,
-                            valign=Gtk.Align.END, visible=False)
-        self.undo.add_css_class("undo-bar")
-        self.undone = Gtk.Label()
-        self.undo_button = Gtk.Button(label="Undo")
-        self.undo_button.connect("clicked", lambda *_: self._bring_back())
-        self.undo.append(self.undone)
-        self.undo.append(self.undo_button)
-        return self.undo
+    def _drop_replaced(self):
+        """Take off the list what something added has taken the place of."""
+        for position in reversed(range(self.top.get_n_items())):
+            if self.top.get_item(position).entry not in self.compilation.entries:
+                self.top.remove(position)
 
     def _selected(self):
         """The nodes selected in the view shown."""
@@ -198,62 +190,28 @@ class EditorPage(Gtk.Box):
     def _on_key(self, _controller, key, _code, _modifiers):
         if key not in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
             return False
-        nodes = self._selected()
-        for node in nodes:
-            if not node.entry and not node.state:
-                self._leave_out(node)
-        added = [node for node in nodes if node.entry]
-        if added:
-            self._remove(added)
-        else:
-            self._changed()
+        for node in self._selected():
+            if not node.state:
+                self._cross_out(node)
+        self._changed()
         return True
 
     def act(self, node):
         """The button of a row or tile."""
-        if node.entry:
-            self._remove([node])
-            return
-        if node.state == "left":
-            node.owner.put_back(node.part)
+        if node.state != "left":
+            self._cross_out(node)
+        elif node.entry:
+            node.entry.off = False
         else:
-            self._leave_out(node)
+            node.owner.put_back(node.part)
         self._changed()
 
-    def _leave_out(self, node):
-        node.owner.leave_out(node.part)
-        self._count(node.path)
-
-    def _remove(self, nodes):
-        """Take away what was added, for a while with a way back."""
-        self._removed = sorted(((self.top.find(node)[1], node) for node in nodes),
-                               key=lambda pair: pair[0])
-        for position, _ in reversed(self._removed):
-            del self.compilation.entries[position]
-            self.top.remove(position)
-        self.grid.home()
-        self._changed()
-        self.undone.set_label(
-            f"Removed {self._removed[0][1].name}" if len(self._removed) == 1
-            else f"Removed {len(self._removed)} items")
-        self.undo.set_visible(True)
-        if self._undo_ends:
-            GLib.source_remove(self._undo_ends)
-        self._undo_ends = GLib.timeout_add_seconds(6, self._end_undo)
-
-    def _end_undo(self):
-        self._undo_ends = 0
-        self.undo.set_visible(False)
-        return GLib.SOURCE_REMOVE
-
-    def _bring_back(self):
-        for position, node in self._removed:
-            self.compilation.entries.insert(position, node.entry)
-            self.top.insert(position, node)
-            self._open(node)
-        self.undo.set_visible(False)
-        self.grid.home()
-        self._changed()
+    def _cross_out(self, node):
+        if node.entry:
+            node.entry.off = True
+        else:
+            node.owner.leave_out(node.part)
+            self._count(node.path)
 
     def _changed(self):
         """What goes on the disc is not what it was."""
@@ -270,7 +228,7 @@ class EditorPage(Gtk.Box):
             return
         self.window.show_burn(files=files, volume=self.compilation.volume,
                               size=sum(map(self._bytes,
-                                           self.compilation.entries)))
+                                           self.compilation.on_disc())))
 
     def _add_nodes(self, entries):
         """Show new entries, opened; what was open stays so."""
@@ -338,9 +296,10 @@ class EditorPage(Gtk.Box):
                 node.state = tree.state(node)
 
     def _show_total(self):
-        items = [(self._bytes(node.entry), node.colour) for node in self.top]
+        items = [(self._bytes(node.entry), node.colour) for node in self.top
+                 if not node.entry.off]
         self.burn.set_sensitive(self.fit.show_files(items, self._extra))
-        self.hint.set_visible(not items)
+        self.hint.set_visible(not self.top.get_n_items())
         self._measure_image([size for size, _ in items])
 
     def _measure_image(self, sizes):

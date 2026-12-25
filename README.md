@@ -43,8 +43,7 @@ drive opens its tray. Name the disc, then burn or save the compilation. On the b
 screen the disc format is chosen to suit the disc; you can change it.
 
 The cross at the end of a row or on a tile, or the Delete key, takes something off
-the disc; your files stay where they are. What you added is removed, with a few
-seconds to undo. A part of an added folder stays listed, struck through, with a
+the disc; your files stay where they are. It stays listed, struck through, with a
 button to put it back.
 
 The arrow button in the header bar saves the compilation (Ctrl+S). The menu has

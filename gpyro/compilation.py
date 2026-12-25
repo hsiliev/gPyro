@@ -19,6 +19,7 @@ class Entry:
     target: str  # the name in the root folder of the disc
     # Parts of the folder that stay off the disc, as "folder/name" in it.
     left_out: list = field(default_factory=list)
+    off: bool = False  # crossed out: listed, and not on the disc
 
     def leave_out(self, part):
         if part not in self.left_out:
@@ -44,8 +45,12 @@ class Compilation:
     # An empty folder, for pyro to make one of: made when first needed.
     _empty: object = field(default=None, repr=False, compare=False)
 
+    def on_disc(self):
+        return [entry for entry in self.entries if not entry.off]
+
     def add(self, path):
-        """Add a file or folder and return its Entry."""
+        """Add a file or folder and return its Entry. It takes the place of
+        a crossed out one of the same name."""
         chosen = os.path.abspath(path)
         # pyro would put a link on the disc, not what it points to.
         source = os.path.realpath(chosen)
@@ -58,18 +63,22 @@ class Compilation:
             raise CompilationError("the whole file system cannot be added")
         # pyro reads SOURCE=TARGET, so a target cannot hold "=".
         target = name.replace("=", "_")
-        if any(e.target == target for e in self.entries):
+        same = [e for e in self.entries if e.target == target]
+        if same and not same[0].off:
             raise CompilationError(f"{target} is already on the disc")
+        for old in same:
+            self.entries.remove(old)
         entry = Entry(source, target)
         self.entries.append(entry)
         return entry
 
     def arguments(self):
         """The entries as pyro takes them."""
-        missing = [e.source for e in self.entries if not os.path.lexists(e.source)]
+        wanted = self.on_disc()
+        missing = [e.source for e in wanted if not os.path.lexists(e.source)]
         if missing:
             raise CompilationError("no longer there: " + ", ".join(missing))
-        return [f"{source}=/{target}" for entry in self.entries
+        return [f"{source}=/{target}" for entry in wanted
                 for source, target in self._pieces(
                     entry, entry.source, entry.target, "")]
 
@@ -93,12 +102,9 @@ class Compilation:
         return self._empty.name
 
     def save(self, path):
-        entries = [vars(e) if e.left_out else
-                   {"source": e.source, "target": e.target}
-                   for e in self.entries]
-        # Version 3 is needed only to leave parts out.
-        version = 3 if any(e.left_out for e in self.entries) else 2
-        data = {"version": version, "volume": self.volume, "entries": entries}
+        entries = [_saved(entry) for entry in self.entries]
+        data = {"version": _version(self.entries), "volume": self.volume,
+                "entries": entries}
         temporary = f"{path}.part"
         with open(temporary, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=2)
@@ -110,9 +116,10 @@ class Compilation:
             with open(path, encoding="utf-8") as file:
                 data = json.load(file)
             # Version 1 also stored a file system; the disc decides that now.
-            if data["version"] not in (1, 2, 3):
+            if data["version"] not in (1, 2, 3, 4):
                 raise CompilationError(f"{path}: made by a newer gPyro")
-            entries = [Entry(e["source"], e["target"], e.get("left_out", []))
+            entries = [Entry(e["source"], e["target"], e.get("left_out", []),
+                             e.get("off", False))
                        for e in data["entries"]]
             result = cls(data["volume"], entries)
             if (not isinstance(result.volume, str)
@@ -124,10 +131,29 @@ class Compilation:
         return result
 
 
+def _saved(entry):
+    """An entry as the file has it, with only what is not the usual."""
+    saved = {"source": entry.source, "target": entry.target}
+    if entry.left_out:
+        saved["left_out"] = entry.left_out
+    if entry.off:
+        saved["off"] = True
+    return saved
+
+
+def _version(entries):
+    """The lowest version that says it all, so that an older gPyro opens what
+    it can and no more."""
+    if any(entry.off for entry in entries):
+        return 4
+    return 3 if any(entry.left_out for entry in entries) else 2
+
+
 def _valid(entry):
     return (isinstance(entry.source, str) and os.path.isabs(entry.source)
             and isinstance(entry.target, str) and entry.target not in ("", ".", "..")
             and "/" not in entry.target and "=" not in entry.target
+            and isinstance(entry.off, bool)
             and isinstance(entry.left_out, list)
             and all(map(_is_part, entry.left_out)))
 

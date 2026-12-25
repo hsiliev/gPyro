@@ -273,7 +273,8 @@ class WindowTest(unittest.TestCase):
         editor.grid.up.emit("clicked")
         editor.grid.selection.select_item(0, True)
         self.press_delete(editor)
-        self.assertEqual((self.names(editor), self.tiles(editor)), ([], []))
+        self.assertEqual(self.tiles(editor), ["Drivers"])
+        self.assertEqual(editor.grid.selection.get_item(0).state, "left")
 
     def test_what_is_added_shows_in_the_grid_at_once(self):
         editor = self.grid_of_drivers()
@@ -326,7 +327,8 @@ class WindowTest(unittest.TestCase):
         editor.add_paths([self.file("a.txt")])
         editor.grid.selection.select_item(0, True)
         self.press_delete(editor)
-        self.assertEqual(self.names(editor), [])
+        self.assertEqual(self.names(editor), ["a.txt"])
+        self.assertTrue(editor.compilation.entries[0].off)
 
     def test_adding_more_leaves_open_folders_open(self):
         editor = self.editor()
@@ -365,7 +367,6 @@ class WindowTest(unittest.TestCase):
                          ("edit-undo-symbolic", "Put back"))
         wait_until(lambda: editor.total.get_label() != whole)
         self.assertTrue(editor.dirty)
-        self.assertFalse(editor.undo.get_visible())  # it is there to see
         readme.action.emit("clicked")
         self.assertEqual(editor.total.get_label(), whole)
         self.assertFalse(self.lines(editor)[2].has_css_class("left-out"))
@@ -392,17 +393,26 @@ class WindowTest(unittest.TestCase):
             os.lstat(self.path(f"Drivers/{name}")).st_size
             for name in ("net/eth.bin", "shortcut")))
 
-    def test_what_was_added_is_removed_and_can_be_brought_back(self):
+    def test_what_was_added_is_struck_through_too_and_can_be_put_back(self):
         editor = self.drivers()
-        editor.add_paths([self.file("a.txt")])
-        self.lines(editor)[0].action.emit("clicked")
-        self.assertEqual(self.names(editor), ["a.txt"])
-        self.assertTrue(editor.undo.get_visible())
-        self.assertEqual(editor.undone.get_label(), "Removed Drivers")
-        editor.undo_button.emit("clicked")
-        self.assertEqual(self.names(editor), ["Drivers", "a.txt"])
-        self.assertEqual(self.tree(editor)[0], (0, "Drivers"))
-        self.assertFalse(editor.undo.get_visible())
+        whole = editor.total.get_label()
+        top = self.lines(editor)[0]
+        size = top.size.get_label()
+        top.action.emit("clicked")
+        top, readme = self.lines(editor)[0], self.lines(editor)[2]
+        self.assertEqual(self.names(editor), ["Drivers"])
+        self.assertTrue(top.has_css_class("left-out"))
+        self.assertEqual(top.action.get_tooltip_text(), "Put back")
+        self.assertEqual(top.size.get_label(), size)  # what would go back
+        self.assertTrue(readme.has_css_class("left-out"))
+        self.assertFalse(readme.action.get_sensitive())
+        self.assertFalse(editor.burn.get_sensitive())  # nothing to burn
+        self.assertFalse(editor.hint.get_visible())  # the list is not empty
+        self.assertTrue(editor.dirty)
+        top.action.emit("clicked")
+        self.assertEqual(editor.total.get_label(), whole)
+        self.assertTrue(editor.burn.get_sensitive())
+        self.assertFalse(self.lines(editor)[0].has_css_class("left-out"))
 
     def test_the_cross_is_red_and_put_back_is_green(self):
         line = TreeLine(lambda node: None, lambda node: None)
@@ -419,11 +429,13 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(editor.list_scroll.get_overlay_scrolling())
         self.assertFalse(editor.grid.scroll.get_overlay_scrolling())
 
-    def test_adding_takes_the_undo_away(self):
+    def test_adding_again_what_is_crossed_out_lists_it_once(self):
         editor = self.drivers()
         self.lines(editor)[0].action.emit("clicked")
-        editor.add_paths([self.file("a.txt")])
-        self.assertFalse(editor.undo.get_visible())
+        editor.add_paths([self.path("Drivers")])
+        self.assertEqual(self.names(editor), ["Drivers"])
+        self.assertFalse(self.lines(editor)[0].has_css_class("left-out"))
+        self.assertEqual(self.asked, [])
 
     def test_what_was_left_out_shows_after_opening_again(self):
         compilation = Compilation()
@@ -515,7 +527,8 @@ class WindowTest(unittest.TestCase):
         self.assertIn("1 item, 3 bytes.", editor.total.get_label())
         editor.selection.select_item(0, True)
         self.press_delete(editor)
-        self.assertEqual(self.names(editor), [])
+        self.assertEqual(self.names(editor), ["a.txt"])
+        self.assertEqual(self.rows(editor)[0].get_item().state, "left")
         self.assertFalse(editor.burn.get_sensitive())
 
     def test_each_row_shows_its_own_size(self):
@@ -1024,7 +1037,7 @@ class WindowTest(unittest.TestCase):
             line.show_row(row)
             colours.append(line.swatch.get_css_classes()
                            if line.swatch.get_visible() else None)
-        self.assertEqual(colours, [["swatch-0"], None, None, None, ["swatch-1"]])
+        self.assertEqual(colours, [["swatch", "swatch-0"], None, None, None, ["swatch", "swatch-1"]])
 
     def test_the_empty_compilation_says_what_to_do(self):
         editor = self.editor()

@@ -33,12 +33,14 @@ class Node(GObject.Object):
 
 
 def state(node):
-    """"left" if left out, "inside" if in a folder left out, else ""."""
-    if node.entry or not node.owner:
+    """"left" if crossed out itself, "inside" if a folder above it is, else ""."""
+    if node.entry:
+        return "left" if node.entry.off else ""
+    if not node.owner:
         return ""
-    if node.part in node.owner.left_out:
-        return "left"
-    return "inside" if node.owner.is_inside_left_out(node.part) else ""
+    if node.owner.off or node.owner.is_inside_left_out(node.part):
+        return "inside"
+    return "left" if node.part in node.owner.left_out else ""
 
 
 def row_button(node, act):
@@ -126,7 +128,7 @@ class TreeLine(Gtk.TreeExpander):
             "notify::state", lambda *_: dress(self, self.action, node))
         dress(self, self.action, node)
         self.swatch.set_visible(bool(node.entry))
-        self.swatch.set_css_classes([f"swatch-{node.colour % len(COLOURS)}"])
+        self.swatch.set_css_classes(["swatch", f"swatch-{node.colour % len(COLOURS)}"])
         set_icon(self.icon, node)
         self.name.set_label(node.name)
         self.set_tooltip_text(node.path if node.entry else None)

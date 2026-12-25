@@ -165,7 +165,7 @@ UDF 1.02, Blu-ray adds UDF 2.50. A choice made by hand is kept.
 launcher in `/usr/bin`, the desktop entry and the icon. The version comes from the tag.
 
 **`pyro` is a package of its own** (the owner's choice), built by `packaging/build-deb.sh`
-of libpyro and attached to its releases after 0.0.3. `control` `Depends` on it from
+of libpyro and attached to its releases from 0.0.3. `control` `Depends` on it from
 `pyro.NEEDED` up. No package repository holds either, so both files are installed
 together.
 

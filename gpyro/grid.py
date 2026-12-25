@@ -30,10 +30,12 @@ class Tile(Gtk.Box):
             self.name.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
             self.name.set_lines(2)
             self.name.set_justify(Gtk.Justification.CENTER)
+        self.note = Gtk.Label(visible=False)
+        self.note.add_css_class("dim-label")
         self._node = self._watch = None
         self.tick = tree.tick_box(lambda: self._node, act)
         if compact:
-            for widget in (self.tick, self.icon, self.name):
+            for widget in (self.tick, self.icon, self.name, self.note):
                 self.append(widget)
         else:
             # The box sits in the picture's corner.
@@ -43,11 +45,12 @@ class Tile(Gtk.Box):
             picture.add_overlay(self.tick)
             self.append(picture)
             self.append(self.name)
+            self.append(self.note)
 
     def show_node(self, node):
         self._node = node
         self._watch = node.connect(
-            "notify::state", lambda *_: tree.dress(self, self.tick, node))
+            "notify", lambda *_: tree.dress(self, self.tick, node))
         tree.dress(self, self.tick, node)
         tree.set_icon(self.icon, node)
         self.name.set_label(node.name)
@@ -96,10 +99,6 @@ class Grid(Gtk.Box):
     def home(self):
         """Show what was added."""
         self._show([])
-
-    def reload(self):
-        """Show the same folder again, as it is now."""
-        self._show(self._inside)
 
     def _on_activate(self, _view, position):
         node = self.selection.get_item(position)

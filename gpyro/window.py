@@ -41,6 +41,11 @@ class MainWindow(Gtk.ApplicationWindow):
             section.append(label, action)
             menu.append_section(None, section)
 
+        delete = Gio.SimpleAction.new("delete", None)
+        delete.connect("activate", lambda *_: self.page.delete_selected())
+        delete.set_enabled(False)
+        self.add_action(delete)
+
         header = Gtk.HeaderBar()
         self.back = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
         self.back.connect("clicked", lambda *_: self.go_back())
@@ -55,6 +60,10 @@ class MainWindow(Gtk.ApplicationWindow):
         for button in self.add_buttons:
             self._adding.append(button)
         header.pack_start(self._adding)
+        self.delete_button = Gtk.Button(
+            icon_name="user-trash-symbolic", action_name="win.delete",
+            tooltip_text="Remove from the list (Delete)")
+        header.pack_start(self.delete_button)
         self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
                                           menu_model=menu)
         header.pack_end(self.menu_button)
@@ -66,16 +75,23 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.view = "list"  # how the files are shown, for this run
+        self.pages = []
         root = EditorPage(self)
         self.stack.add_child(root)
         self.set_child(self.stack)
-        self.pages = [root]
+        self.pages.append(root)
         self.back.set_visible(False)
         self.connect("close-request", self._on_close_request)
 
     @property
     def page(self):
         return self.pages[-1]
+
+    def update_delete(self):
+        """The bin works when something of a compilation is selected."""
+        page = self.page if self.pages else None
+        self.lookup_action("delete").set_enabled(
+            isinstance(page, EditorPage) and bool(page.selected()))
 
     def new_compilation(self):
         self._unless_unsaved(lambda: self._replace(EditorPage(self)))
@@ -154,6 +170,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self.lookup_action(name).set_enabled(allowed)
         self.save_button.set_visible(allowed)
         self._adding.set_visible(allowed)
+        self.delete_button.set_visible(allowed)
+        self.update_delete()
 
     def _to_compilation(self):
         while len(self.pages) > 1:
@@ -166,6 +184,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.add_child(editor)
         self.stack.set_visible_child(editor)
         self.stack.remove(old)
+        self.update_delete()
 
     def _push(self, page):
         self.stack.add_child(page)

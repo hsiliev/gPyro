@@ -266,20 +266,25 @@ class WindowTest(unittest.TestCase):
                     if isinstance(c, Gtk.EventControllerKey))
         return keys.emit("key-pressed", Gdk.KEY_Delete, 0, 0)
 
-    def test_delete_removes_in_the_grid_and_leaves_out_what_is_inside(self):
+    def test_delete_takes_off_the_list_in_the_grid_and_the_list_alike(self):
         editor = self.grid_of_drivers()
         editor.grid.view.emit("activate", 0)
         editor.grid.selection.select_item(1, True)  # readme.txt
         self.press_delete(editor)
-        self.assertEqual(editor.compilation.entries[0].left_out, ["readme.txt"])
-        self.assertEqual(self.tiles(editor), ["net", "readme.txt", "shortcut"])
-        self.assertEqual(editor.grid.where.get_label(), "Drivers")
-        self.assertEqual(editor.grid.selection.get_item(1).state, "left")
+        self.assertEqual(editor.compilation.entries[0].removed, ["readme.txt"])
+        self.assertEqual(self.tiles(editor), ["net", "shortcut"])
+        self.assertEqual(editor.grid.where.get_label(), "Drivers")  # still there
+        self.assertEqual(self.tree(editor), [(0, "Drivers"), (1, "net"),
+                                             (1, "shortcut")])
+        self.assertTrue(os.path.exists(self.path("Drivers/readme.txt")))
         editor.grid.up.emit("clicked")
         editor.grid.selection.select_item(0, True)
+        self.yes = True
         self.press_delete(editor)
-        self.assertEqual(self.tiles(editor), ["Drivers"])
-        self.assertEqual(editor.grid.selection.get_item(0).state, "left")
+        wait_until(lambda: not self.names(editor))
+        # Something in it was deleted, so it was asked first.
+        self.assertEqual(self.asked, ["Remove from the list?"])
+        self.assertEqual(self.tiles(editor), [])
 
     def test_what_is_added_shows_in_the_grid_at_once(self):
         editor = self.grid_of_drivers()
@@ -332,8 +337,7 @@ class WindowTest(unittest.TestCase):
         editor.add_paths([self.file("a.txt")])
         editor.grid.selection.select_item(0, True)
         self.press_delete(editor)
-        self.assertEqual(self.names(editor), ["a.txt"])
-        self.assertTrue(editor.compilation.entries[0].off)
+        self.assertEqual((self.names(editor), self.asked), ([], []))
 
     def test_adding_more_leaves_open_folders_open(self):
         editor = self.editor()
@@ -376,15 +380,72 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(self.lines(editor)[2].has_css_class("left-out"))
         self.assertIsNone(self.lines(editor)[2].name.get_attributes())
 
-    def test_what_is_in_a_folder_left_out_is_struck_without_a_button(self):
+    def test_something_in_an_unticked_folder_can_be_ticked(self):
         editor = self.drivers()
-        flip(self.lines(editor)[1])  # the folder "net"
+        flip(self.lines(editor)[0])  # untick Drivers
         self.rows(editor)[1].set_expanded(True)
-        inside = self.lines(editor)[2]
-        self.assertEqual(inside.name.get_label(), "eth.bin")
-        self.assertTrue(inside.has_css_class("left-out"))
-        self.assertFalse(inside.tick.get_sensitive())
-        self.assertEqual(inside.tick.get_opacity(), 0)  # none, but room for it
+        lines = self.lines(editor)
+        self.assertEqual([line.tick.get_active() for line in lines], [False] * 5)
+        self.assertTrue(all(line.tick.get_sensitive() for line in lines))
+        flip(lines[2])  # eth.bin, in net
+        lines = self.lines(editor)
+        self.assertEqual(
+            [(line.name.get_label(), line.tick.get_active(),
+              line.tick.get_inconsistent(), line.note.get_label()) for line in lines],
+            [("Drivers", False, True, "1 of 3"), ("net", True, False, ""),
+             ("eth.bin", True, False, ""), ("readme.txt", False, False, ""),
+             ("shortcut", False, False, "")])
+        wait_until(lambda: "counting" not in editor.total.get_label())
+        self.assertIn("1 item, 5 bytes.", editor.total.get_label())
+        flip(lines[0])  # the dash ticks everything
+        self.assertEqual([line.tick.get_active() for line in self.lines(editor)],
+                         [True] * 5)
+        self.assertFalse(self.lines(editor)[0].tick.get_inconsistent())
+
+    def test_a_tile_shows_the_dash_and_the_count_too(self):
+        editor = self.drivers()
+        flip(self.lines(editor)[2])  # untick readme.txt
+        tile = Tile()
+        tile.show_node(self.rows(editor)[0].get_item())
+        self.assertTrue(tile.tick.get_inconsistent())
+        self.assertEqual(tile.note.get_label(), "2 of 3")
+
+    def test_the_bin_works_on_whatever_is_selected(self):
+        editor = self.drivers()
+        button = self.window.delete_button
+        self.assertFalse(button.get_sensitive())
+        flip(self.lines(editor)[2])  # unticked readme.txt
+        for position in (2, 1):  # unticked, then ticked
+            editor.selection.select_item(position, True)
+            self.assertTrue(button.get_sensitive())
+            editor.selection.unselect_all()
+            self.assertFalse(button.get_sensitive())
+        editor.selection.select_item(2, True)
+        button.emit("clicked")
+        self.assertEqual(self.tree(editor), [(0, "Drivers"), (1, "net"),
+                                             (1, "shortcut")])
+        self.assertFalse(button.get_sensitive())
+        self.assertTrue(editor.dirty)
+        editor.grid_button.set_active(True)
+        editor.grid.selection.select_item(0, True)
+        self.assertTrue(button.get_sensitive())
+        self.window.show_burn(files=["a=/a"], volume="A", size=1)
+        self.assertFalse(button.get_visible() and button.get_sensitive())
+        self.window.go_back()
+        self.assertTrue(button.get_sensitive())
+
+    def test_saying_no_keeps_the_folder_and_what_was_chosen(self):
+        editor = self.drivers()
+        flip(self.lines(editor)[2])
+        self.yes = False
+        editor.selection.select_item(0, True)
+        self.press_delete(editor)
+        wait_until(lambda: self.asked)
+        pump = GLib.MainContext.default()
+        while pump.iteration(False):
+            pass
+        self.assertEqual(self.names(editor), ["Drivers"])
+        self.assertFalse(self.lines(editor)[2].tick.get_active())
 
     def test_the_sizes_are_of_what_goes_on_the_disc(self):
         editor = self.drivers()
@@ -410,7 +471,7 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(top.tick.get_active())
         self.assertEqual(top.size.get_label(), size)  # what would go back
         self.assertTrue(readme.has_css_class("left-out"))
-        self.assertFalse(readme.tick.get_sensitive())
+        self.assertFalse(readme.tick.get_active())  # unticked with it
         self.assertFalse(editor.burn.get_sensitive())  # nothing to burn
         self.assertFalse(editor.hint.get_visible())  # the list is not empty
         self.assertTrue(editor.dirty)
@@ -558,9 +619,9 @@ class WindowTest(unittest.TestCase):
         self.assertIn("1 item, 3 bytes.", editor.total.get_label())
         editor.selection.select_item(0, True)
         self.press_delete(editor)
-        self.assertEqual(self.names(editor), ["a.txt"])
-        self.assertEqual(self.rows(editor)[0].get_item().state, "left")
+        self.assertEqual(self.names(editor), [])
         self.assertFalse(editor.burn.get_sensitive())
+        self.assertTrue(editor.hint.get_visible())
 
     def test_each_row_shows_its_own_size(self):
         editor = self.editor()

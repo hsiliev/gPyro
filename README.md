@@ -42,9 +42,10 @@ holds the files is marked; click one to keep it. Drag files over an empty disc a
 drive opens its tray. Name the disc, then burn or save the compilation. On the burn
 screen the disc format is chosen to suit the disc; you can change it.
 
-Untick a file or folder, or press the Delete key, to take it off the disc; your
-files stay where they are. It stays listed, struck through, and ticking it puts
-it back.
+Untick a file or folder to leave it off the disc: it stays listed, struck
+through. Ticking something inside an unticked folder ticks just it and the folders
+above it; a dash marks a folder that is only partly on the disc. The bin button or
+the Delete key takes what is selected off the list. Your files stay where they are.
 
 The arrow button in the header bar saves the compilation (Ctrl+S). The menu has
 **New** (Ctrl+N) and **Open…** (Ctrl+O), which opens a saved

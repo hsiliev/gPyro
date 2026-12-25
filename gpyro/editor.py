@@ -6,7 +6,8 @@ import threading
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from gpyro import dialogs, disc, fit, grid, hint, pyro, tree
-from gpyro.compilation import SUFFIX, Compilation, CompilationError, size_of
+from gpyro.compilation import (SUFFIX, Compilation, CompilationError, below,
+                               outermost, size_of)
 
 
 class EditorPage(Gtk.Box):
@@ -59,6 +60,9 @@ class EditorPage(Gtk.Box):
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._on_key)
         self.views.add_controller(keys)
+        for model in (self.selection, self.grid.selection):
+            for signal in ("selection-changed", "items-changed"):
+                model.connect(signal, lambda *_: self.window.update_delete())
         dialogs.accept_files(self.drop_area, self._on_drop, self._on_hover)
         return self.drop_area
 
@@ -110,6 +114,7 @@ class EditorPage(Gtk.Box):
         else:
             self.grid.set_compact(view == "compact")
             self.views.set_visible_child(self.grid)
+        self.window.update_delete()
 
     def _on_drop(self, paths):
         if self.compilation.entries:
@@ -179,7 +184,7 @@ class EditorPage(Gtk.Box):
             if self.top.get_item(position).entry not in self.compilation.entries:
                 self.top.remove(position)
 
-    def _selected(self):
+    def selected(self):
         """The nodes selected in the view shown."""
         listed = self.window.view == "list"
         model = self.selection if listed else self.grid.selection
@@ -190,34 +195,51 @@ class EditorPage(Gtk.Box):
     def _on_key(self, _controller, key, _code, _modifiers):
         if key not in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
             return False
-        for node in self._selected():
-            if not node.state:
-                self._cross_out(node)
-        self._changed()
+        self.delete_selected()
         return True
+
+    def delete_selected(self):
+        """Take what is selected off the list; ask if choices go with it."""
+        nodes = self.selected()
+        # What is in a selected folder goes with it.
+        nodes = [node for node in nodes if not any(
+            other.owner is node.owner and below(node.part, other.part)
+            for other in nodes)]
+        if not any(node.owner.has_choices(node.part) for node in nodes):
+            self._delete(nodes)
+            return
+        dialogs.confirm(
+            self.window, "Remove from the list?",
+            "What you unticked or removed inside it is forgotten. Your files "
+            "stay on this computer.", "Remove",
+            lambda yes: yes and self._delete(nodes), icon="dialog-warning")
+
+    def _delete(self, nodes):
+        for node in nodes:
+            node.store.remove(node.store.find(node)[1])
+            if node.entry:
+                self.compilation.entries.remove(node.entry)
+            else:
+                node.owner.remove(node.part)
+        if nodes:
+            if self.window.view == "list":
+                self.grid.home()  # the folder it was in may be gone
+            self._changed()
 
     def act(self, node):
         """The tick box of a row or tile."""
-        if node.state != "left":
-            self._cross_out(node)
-        elif node.entry:
-            node.entry.off = False
+        if node.state == "":
+            node.owner.untick(node.part)
         else:
-            node.owner.put_back(node.part)
+            node.owner.tick(node.part)
         self._changed()
-
-    def _cross_out(self, node):
-        if node.entry:
-            node.entry.off = True
-        else:
-            node.owner.leave_out(node.part)
-            self._count(node.path)
 
     def _changed(self):
         """What goes on the disc is not what it was."""
         self.dirty = True
+        for entry in self.compilation.entries:
+            self._count_excluded(entry)
         self._describe_shown()
-        self.grid.reload()
         self._show_total()
 
     def _on_burn(self, *_):
@@ -235,11 +257,11 @@ class EditorPage(Gtk.Box):
         for entry in entries:
             node = tree.added(entry, self._colours)
             self._colours += 1
+            node.store = self.top
             self.top.append(node)
             self._open(node)
             self.measure(node)
-            for part in entry.left_out:
-                self._count(os.path.join(entry.source, part))
+            self._count_excluded(entry)
         self.grid.home()
         self._show_total()
 
@@ -252,6 +274,11 @@ class EditorPage(Gtk.Box):
         """Fill in the size of a folder or an added file."""
         self._count(node.path)
         self._describe(node)
+
+    def _count_excluded(self, entry):
+        """What is left out has to be counted to be taken off the sizes."""
+        for part in entry.left_out + entry.removed:
+            self._count(entry.path(part))
 
     def _count(self, path):
         """Count a path off the main loop, once."""
@@ -273,23 +300,23 @@ class EditorPage(Gtk.Box):
 
     def _bytes(self, entry, part=""):
         """What of an entry, or of a folder in it, goes on the disc; None
-        while it is counted."""
-        below = [out for out in entry.outermost()
-                 if not part or out.startswith(f"{part}/")]
-        counted = [self._sizes.get(os.path.join(entry.source, each) if each
-                                   else entry.source)
-                   for each in (part, *below)]
+        while it is counted. For what is unticked: what a tick would add."""
+        marks = entry.removed
+        if not entry.is_off(part):
+            marks = marks + entry.left_out
+        parts = [part] + [out for out in outermost(marks) if below(out, part)]
+        counted = [self._sizes.get(entry.path(each)) for each in parts]
         return None if None in counted else counted[0] - sum(counted[1:])
 
     def _describe(self, node):
+        node.note = tree.note(node)
         node.state = tree.state(node)
         size = self._bytes(node.owner, node.part)
         if size is not None:
             node.size_text = GLib.format_size(size)
 
     def _describe_shown(self):
-        for i in range(self.selection.get_n_items()):
-            node = self.selection.get_item(i).get_item()
+        for node in tree.walk(self.top):
             if node.kind == "folder" or node.entry:
                 self._describe(node)
             else:

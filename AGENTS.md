@@ -133,15 +133,17 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 ```json
 {"version": 4, "volume": "DATA",
  "entries": [{"source": "/home/me/photos", "target": "photos",
-              "left_out": ["2019/raw"], "off": true}]}
+              "left_out": ["2019/raw"], "off": true, "removed": ["tmp"]}]}
 ```
 
-Every target is a name in the root folder of the disc. `left_out` names files and folders
-inside the source that stay off the disc; `off` keeps the whole entry off it, still
-listed. Adding something of the same name takes the place of such an entry. A file is
-saved with the lowest version that says it all: 4 for `off`, 3 for `left_out`, else 2,
-which 0.1.0 opens. A change of the format needs a new `version`, and old files should
-still load: version 1 also had `udf`, which is ignored.
+Every target is a name in the root folder of the disc. `left_out` names the unticked files
+and folders inside the source; `off` is the entry itself unticked; `removed` names those
+deleted from the list, which no tick brings back. All of them stay off the disc. Ticking
+inside an unticked folder leaves out what else is on the way there, by name (`Entry.tick`),
+so a file added to such a folder later is included. A file is saved with the lowest version
+that says it all: 4 for `off` or `removed`, 3 for `left_out`, else 2, which 0.1.0 opens. A
+change of the format needs a new `version`, and old files should still load: version 1 also
+had `udf`, which is ignored.
 
 `pyro` cannot exclude, so `Compilation.arguments` lists the rest of such a folder piece by
 piece, and gives an empty temporary folder for one with nothing left in it. Only the folders

@@ -15,6 +15,9 @@ class Node(GObject.Object):
 
     size_text = GObject.Property(type=str, default="…")
     state = GObject.Property(type=str, default="")  # see `state`
+    note = GObject.Property(type=str, default="")  # see `note`
+    store = None  # the list it is in
+    below = None  # the list of what is in it, once read
 
     def __init__(self, name, path, kind, entry=None, colour=0, owner=None,
                  part=""):
@@ -23,7 +26,7 @@ class Node(GObject.Object):
         self.name = name.encode(errors="replace").decode()
         self.path, self.kind, self.entry = path, kind, entry
         self.owner, self.part = owner or entry, part
-        self.state = state(self)
+        self.note, self.state = note(self), state(self)
         self.colour = colour  # of what was added, as in the gauge
         if kind != "folder":
             try:
@@ -33,14 +36,24 @@ class Node(GObject.Object):
 
 
 def state(node):
-    """"left" if crossed out itself, "inside" if a folder above it is, else ""."""
-    if node.entry:
-        return "left" if node.entry.off else ""
+    """"left" if unticked, "mixed" if something in it is, else ""."""
     if not node.owner:
         return ""
-    if node.owner.off or node.owner.is_inside_left_out(node.part):
-        return "inside"
-    return "left" if node.part in node.owner.left_out else ""
+    if node.owner.is_off(node.part):
+        return "left"
+    return "mixed" if node.owner.is_mixed(node.part) else ""
+
+
+def note(node):
+    """How much of a folder partly ticked is: "1 of 3", else ""."""
+    if state(node) != "mixed":
+        return ""
+    entry = node.owner
+    parts = (f"{node.part}/{name}" if node.part else name
+             for name, _, _ in list_folder(node.path))
+    listed = [part for part in parts if part not in entry.removed]
+    ticked = sum(part not in entry.left_out for part in listed)
+    return f"{ticked} of {len(listed)}"
 
 
 def tick_box(node, act):
@@ -50,7 +63,7 @@ def tick_box(node, act):
 
     def toggled(*_):
         # Also ticked when a row is shown: only a click disagrees with the node.
-        if box.get_active() == (node().state != ""):
+        if box.get_active() != (node().state == ""):
             act(node())
 
     box.connect("toggled", toggled)
@@ -59,19 +72,19 @@ def tick_box(node, act):
 
 def dress(widget, box, node):
     """Show on a row or tile whether it goes on the disc."""
-    left = node.state != ""
+    left = node.state == "left"
     struck = None
     if left:
         struck = Pango.AttrList()
         struck.insert(Pango.attr_strikethrough_new(True))
     widget.name.set_attributes(struck)
     (widget.add_css_class if left else widget.remove_css_class)("left-out")
-    box.set_active(not left)
-    box.set_tooltip_text("Off the disc" if left else "On the disc")
-    # What is in a folder left out goes with it: no box, but room for one.
-    inside = node.state == "inside"
-    box.set_sensitive(not inside)
-    box.set_opacity(0 if inside else 1)
+    box.set_active(node.state == "")
+    box.set_inconsistent(node.state == "mixed")  # a dash
+    box.set_tooltip_text({"": "On the disc", "left": "Off the disc",
+                          "mixed": "Partly on the disc"}[node.state])
+    widget.note.set_label(node.note)
+    widget.note.set_visible(bool(node.note))
 
 
 def added(entry, colour):
@@ -81,14 +94,27 @@ def added(entry, colour):
 
 
 def children(node):
-    """What TreeListModel shows below a node; None for what cannot be opened."""
+    """What TreeListModel shows below a node; None for what cannot be opened.
+    It is read once, so that the list and the tiles show the same nodes."""
     if node.kind != "folder":
         return None
-    store = Gio.ListStore.new(Node)
-    for name, path, kind in list_folder(node.path):
-        part = f"{node.part}/{name}" if node.part else name
-        store.append(Node(name, path, kind, owner=node.owner, part=part))
-    return store
+    if node.below is None:
+        node.below = Gio.ListStore.new(Node)
+        for name, path, kind in list_folder(node.path):
+            part = f"{node.part}/{name}" if node.part else name
+            if part not in node.owner.removed:
+                child = Node(name, path, kind, owner=node.owner, part=part)
+                child.store = node.below
+                node.below.append(child)
+    return node.below
+
+
+def walk(store):
+    """Every node of a list, and all that has been read below them."""
+    for node in store:
+        yield node
+        if node.below is not None:
+            yield from walk(node.below)
 
 
 def set_icon(image, node):
@@ -113,12 +139,16 @@ class TreeLine(Gtk.TreeExpander):
         self.swatch = Gtk.Box(width_request=10, height_request=10,
                               valign=Gtk.Align.CENTER)
         self.icon = Gtk.Image()
-        self.name = Gtk.Label(xalign=0, hexpand=True,
-                              ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.name = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.note = Gtk.Label(xalign=0, visible=False)
+        self.note.add_css_class("dim-label")
         self.size = Gtk.Label()
         self.size.add_css_class("dim-label")
         self.tick = tick_box(lambda: self._node, act)
-        for widget in (self.tick, self.swatch, self.icon, self.name, self.size):
+        # Keeps the size at the end.
+        spacer = Gtk.Box(hexpand=True)
+        for widget in (self.tick, self.swatch, self.icon, self.name, self.note,
+                       spacer, self.size):
             line.append(widget)
         self.set_child(line)
 
@@ -127,7 +157,7 @@ class TreeLine(Gtk.TreeExpander):
         self.set_list_row(row)
         self._node = node
         self._watch = node.connect(
-            "notify::state", lambda *_: dress(self, self.tick, node))
+            "notify", lambda *_: dress(self, self.tick, node))
         dress(self, self.tick, node)
         self.swatch.set_visible(bool(node.entry))
         self.swatch.set_css_classes(["swatch", f"swatch-{node.colour % len(COLOURS)}"])

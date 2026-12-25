@@ -20,6 +20,10 @@ checkbutton.on-disc check:checked {
     -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
     -gtk-icon-size: 14px; color: white; background: #2e8b2e;
     border: 1px solid #2e8b2e; border-radius: 3px; }
+checkbutton.on-disc check:indeterminate {
+    -gtk-icon-source: -gtk-icontheme("list-remove-symbolic");
+    -gtk-icon-size: 14px; color: white; background: #2e8b2e;
+    border: 1px solid #2e8b2e; border-radius: 3px; }
 .left-out label, .left-out image, .left-out .swatch { opacity: 0.45; }
 .fact { padding: 4px 10px; border-radius: 8px; }
 .low-buffer { background-color: #e8590c; color: white; }

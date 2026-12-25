@@ -125,6 +125,48 @@ class LeaveOutTest(unittest.TestCase):
         self.assertEqual(self.compilation.entries, [again])
         self.assertFalse(again.off)
 
+    def test_ticking_inside_an_unticked_folder_ticks_only_the_way_there(self):
+        self.entry.untick()
+        self.assertTrue(self.entry.off and self.entry.is_off("day=1/a"))
+        self.entry.tick("day=1/a")
+        self.assertEqual(self.given(), [("p/day=1/a", "/p/day_1/a")])
+        self.assertEqual([self.entry.is_off(p) for p in ("", "day=1", "notes")],
+                         [False, False, True])
+        self.assertEqual([self.entry.is_mixed(p) for p in ("", "day=1", "day=1/a")],
+                         [True, True, False])
+
+    def test_ticking_under_an_unticked_folder_deeper_down(self):
+        self.entry.untick("day=1")
+        self.entry.tick("day=1/b")
+        self.assertEqual(self.given(), [("p/day2", "/p/day2"),
+                                        ("p/day=1/b", "/p/day_1/b"),
+                                        ("p/notes", "/p/notes")])
+
+    def test_ticking_a_folder_ticks_all_in_it(self):
+        self.entry.leave_out("day=1/a")
+        self.entry.tick()  # a click on the dash
+        self.assertEqual(self.given(), [("p", "/p")])
+        self.assertFalse(self.entry.is_mixed(""))
+
+    def test_what_is_deleted_stays_off_the_disc_whatever_is_ticked(self):
+        self.entry.leave_out("day=1/a")
+        self.entry.remove("day=1")
+        self.assertEqual((self.entry.removed, self.entry.left_out), (["day=1"], []))
+        self.assertFalse(self.entry.is_mixed(""))  # nothing listed is unticked
+        rest = [("p/day2", "/p/day2"), ("p/notes", "/p/notes")]
+        self.assertEqual(self.given(), rest)
+        self.entry.untick()
+        self.entry.tick()
+        self.assertEqual(self.given(), rest)
+        self.entry.untick()
+        self.entry.tick("notes")
+        self.assertEqual(self.given(), [("p/notes", "/p/notes")])
+        path = f"{self.root}/gone.gpyro"
+        self.compilation.save(path)
+        with open(path) as file:
+            self.assertEqual(json.load(file)["version"], 4)
+        self.assertEqual(Compilation.load(path).entries[0].removed, ["day=1"])
+
     def test_the_rest_of_the_folder_is_given_piece_by_piece(self):
         self.entry.leave_out("day=1/a")
         # "=" cannot be in a name on the disc.
@@ -135,7 +177,7 @@ class LeaveOutTest(unittest.TestCase):
 
     def test_put_back_it_is_the_whole_folder_again(self):
         self.entry.leave_out("notes")
-        self.entry.put_back("notes")
+        self.entry.tick("notes")
         self.assertEqual(self.given(), [("p", "/p")])
 
     def test_a_folder_emptied_is_still_on_the_disc(self):
@@ -145,8 +187,8 @@ class LeaveOutTest(unittest.TestCase):
     def test_what_is_inside_a_folder_left_out_goes_with_it(self):
         self.entry.leave_out("day=1/a")
         self.entry.leave_out("day=1")
-        self.assertEqual(self.entry.outermost(), ["day=1"])
-        self.assertTrue(self.entry.is_inside_left_out("day=1/a"))
+        self.assertEqual(self.entry.excluded(), ["day=1"])
+        self.assertTrue(self.entry.is_off("day=1/a"))
         self.assertEqual(self.given(), [("p/day2", "/p/day2"),
                                         ("p/notes", "/p/notes")])
 

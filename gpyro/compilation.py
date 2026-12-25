@@ -15,27 +15,93 @@ class CompilationError(Exception):
 
 @dataclass
 class Entry:
+    """A part of an entry is "" for itself, else "folder/name" in the folder."""
+
     source: str  # an absolute path on this computer
     target: str  # the name in the root folder of the disc
-    # Parts of the folder that stay off the disc, as "folder/name" in it.
-    left_out: list = field(default_factory=list)
-    off: bool = False  # crossed out: listed, and not on the disc
+    left_out: list = field(default_factory=list)  # unticked parts
+    off: bool = False  # unticked itself
+    removed: list = field(default_factory=list)  # parts deleted from the list
 
     def leave_out(self, part):
         if part not in self.left_out:
             self.left_out.append(part)
 
-    def put_back(self, part):
-        self.left_out.remove(part)
+    def untick(self, part=""):
+        if part:
+            self.leave_out(part)
+        else:
+            self.off = True
 
-    def is_inside_left_out(self, part):
-        """Whether a folder above `part` is left out."""
-        return any(part.startswith(f"{other}/") for other in self.left_out)
+    def tick(self, part=""):
+        """Put `part` on the disc with all that is in it, and the folders
+        above it; what else is in those stays as it was, off."""
+        chain = _chain(part)
+        marked = [i for i, each in enumerate(chain) if self._unticked(each)]
+        if marked:
+            self._open_way(chain[marked[0]:])
+        self.left_out = [out for out in self.left_out if not below(out, part)]
 
-    def outermost(self):
-        """What is left out, without what goes with a folder above it."""
-        return [part for part in self.left_out
-                if not self.is_inside_left_out(part)]
+    def _open_way(self, chain):
+        """Tick the folders of the chain alone: the rest in them is left out."""
+        self._clear(chain[0])
+        for folder, onward in zip(chain, chain[1:]):
+            self._clear(onward)
+            for name, _, _ in list_folder(self.path(folder)):
+                child = f"{folder}/{name}" if folder else name
+                if child != onward and child not in self.removed:
+                    self.leave_out(child)
+
+    def _clear(self, part):
+        if not part:
+            self.off = False
+        elif part in self.left_out:
+            self.left_out.remove(part)
+
+    def _unticked(self, part):
+        return part in self.left_out if part else self.off
+
+    def remove(self, part):
+        """Take `part` off the list, and so off the disc."""
+        self.left_out = [o for o in self.left_out
+                         if o != part and not below(o, part)]
+        self.removed = [o for o in self.removed if not below(o, part)] + [part]
+
+    def path(self, part):
+        return os.path.join(self.source, part) if part else self.source
+
+    def is_off(self, part):
+        """Whether it, or a folder above it, is unticked."""
+        return any(map(self._unticked, _chain(part)))
+
+    def is_mixed(self, part):
+        """Whether it is ticked, with something in it that is not."""
+        return (not self.is_off(part)
+                and any(below(out, part) for out in self.left_out))
+
+    def has_choices(self, part):
+        """Whether something in it was unticked or deleted."""
+        return any(below(each, part) for each in self.left_out + self.removed)
+
+    def excluded(self):
+        """The parts that stay off the disc, without those in another."""
+        return outermost(self.left_out + self.removed)
+
+
+def outermost(parts):
+    return [part for part in parts
+            if not any(below(part, other) for other in parts)]
+
+
+def below(part, folder):
+    """Whether `part` is inside `folder`."""
+    return part != folder and (not folder or part.startswith(f"{folder}/"))
+
+
+def _chain(part):
+    """The part and the folders above it, the entry itself first."""
+    names = part.split("/") if part else []
+    return ["/".join(names[:i]) for i in range(len(names) + 1)]
 
 
 @dataclass
@@ -84,16 +150,15 @@ class Compilation:
 
     def _pieces(self, entry, source, target, part):
         """[(source, target)] that put `part` of the entry on the disc."""
-        if not any(out == part or out.startswith(f"{part}/") or not part
-                   for out in entry.left_out):
+        out = entry.excluded()
+        if not any(below(each, part) for each in out):
             return [(source, target)]
         pieces = []
-        for name, path, kind in _inside(source):
-            below = f"{part}/{name}" if part else name
-            if below in entry.left_out:
-                continue
-            pieces += self._pieces(entry, path,
-                                   f"{target}/{name.replace('=', '_')}", below)
+        for name, path, _ in _inside(source):
+            inner = f"{part}/{name}" if part else name
+            if inner not in out:
+                pieces += self._pieces(
+                    entry, path, f"{target}/{name.replace('=', '_')}", inner)
         # Nothing of it is wanted, but the folder itself is.
         return pieces or [(self._an_empty_folder(), target)]
 
@@ -119,7 +184,7 @@ class Compilation:
             if data["version"] not in (1, 2, 3, 4):
                 raise CompilationError(f"{path}: made by a newer gPyro")
             entries = [Entry(e["source"], e["target"], e.get("left_out", []),
-                             e.get("off", False))
+                             e.get("off", False), e.get("removed", []))
                        for e in data["entries"]]
             result = cls(data["volume"], entries)
             if (not isinstance(result.volume, str)
@@ -138,13 +203,15 @@ def _saved(entry):
         saved["left_out"] = entry.left_out
     if entry.off:
         saved["off"] = True
+    if entry.removed:
+        saved["removed"] = entry.removed
     return saved
 
 
 def _version(entries):
     """The lowest version that says it all, so that an older gPyro opens what
     it can and no more."""
-    if any(entry.off for entry in entries):
+    if any(entry.off or entry.removed for entry in entries):
         return 4
     return 3 if any(entry.left_out for entry in entries) else 2
 
@@ -154,8 +221,11 @@ def _valid(entry):
             and isinstance(entry.target, str) and entry.target not in ("", ".", "..")
             and "/" not in entry.target and "=" not in entry.target
             and isinstance(entry.off, bool)
-            and isinstance(entry.left_out, list)
-            and all(map(_is_part, entry.left_out)))
+            and _are_parts(entry.left_out) and _are_parts(entry.removed))
+
+
+def _are_parts(parts):
+    return isinstance(parts, list) and all(map(_is_part, parts))
 
 
 def _is_part(part):

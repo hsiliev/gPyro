@@ -92,7 +92,8 @@ class BurnPage(Gtk.Box):
 
     def _bottom(self):
         """What pyro said, folded away, beside the button that matters now."""
-        line = Gtk.Box(spacing=8, vexpand=True, valign=Gtk.Align.END)
+        line = self._line = Gtk.Box(spacing=8, vexpand=True,
+                                    valign=Gtk.Align.END)
         self.log = Gtk.TextView(editable=False, cursor_visible=False,
                                 wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.details = Gtk.Expander(label="Details", hexpand=True,
@@ -244,6 +245,8 @@ class BurnPage(Gtk.Box):
         self.options.set_visible(not shown)
         self.done.set_visible(False)
         self.start.set_visible(not shown)
+        # The room to spare is the disc's, or else keeps the buttons below.
+        self._line.set_vexpand(not shown)
 
     def back_to_settings(self):
         """Leave the disc of a burn that has ended; False if not on it."""

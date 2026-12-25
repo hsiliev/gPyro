@@ -105,10 +105,19 @@ def draw(context, size, burnt):
     _circle(context, half, half, 0.17 * half)
 
 
+def fit(context, width, height, burnt):
+    """Draw the disc as large as fits, in the middle."""
+    size = min(width, height)
+    context.translate((width - size) / 2, (height - size) / 2)
+    draw(context, size, burnt)
+
+
 class Spiral(Gtk.DrawingArea):
-    def __init__(self, size=280):
-        super().__init__(content_width=size, content_height=size,
-                         halign=Gtk.Align.CENTER)
+    """Grows and shrinks with the window, but not below `least`."""
+
+    def __init__(self, least=200):
+        super().__init__(content_width=least, content_height=least,
+                         hexpand=True, vexpand=True)
         self.burnt = Burnt()
         self.set_draw_func(lambda _, context, width, height:
-                           draw(context, min(width, height), self.burnt))
+                           fit(context, width, height, self.burnt))

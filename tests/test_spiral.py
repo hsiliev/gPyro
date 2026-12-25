@@ -64,5 +64,31 @@ class DrawingTest(unittest.TestCase):
         self.assertTrue(like(self.at(image, 0.6), spiral.YELLOW))
 
 
+class SizeTest(unittest.TestCase):
+    def rim(self, width, height):
+        """The first and last column and row the disc reaches."""
+        image = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+        spiral.fit(cairo.Context(image), width, height, spiral.Burnt())
+        image.flush()
+        data, stride = image.get_data(), image.get_stride()
+        drawn = [(x, y) for y in range(height) for x in range(width)
+                 if data[y * stride + x * 4 + 3]]
+        xs, ys = zip(*drawn)
+        return min(xs), max(xs), min(ys), max(ys)
+
+    def test_the_disc_is_as_large_as_fits_and_in_the_middle(self):
+        for width, height in ((600, 300), (300, 600), (500, 500)):
+            left, right, top, bottom = self.rim(width, height)
+            side = min(width, height)
+            self.assertGreater(right - left, 0.95 * side, (width, height))
+            self.assertGreater(bottom - top, 0.95 * side, (width, height))
+            self.assertAlmostEqual((left + right) / 2, width / 2, delta=2)
+            self.assertAlmostEqual((top + bottom) / 2, height / 2, delta=2)
+
+    def test_the_widget_takes_the_room_there_is(self):
+        widget = spiral.Spiral()
+        self.assertTrue(widget.get_hexpand() and widget.get_vexpand())
+
+
 if __name__ == "__main__":
     unittest.main()

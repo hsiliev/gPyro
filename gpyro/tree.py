@@ -5,6 +5,7 @@ import os
 from gi.repository import Gio, GLib, GObject, Gtk, Pango
 
 from gpyro.compilation import list_folder
+from gpyro.gauge import COLOURS
 
 
 
@@ -13,11 +14,12 @@ class Node(GObject.Object):
 
     size_text = GObject.Property(type=str, default="…")
 
-    def __init__(self, name, path, kind, entry=None):
+    def __init__(self, name, path, kind, entry=None, colour=0):
         super().__init__()
         # A name that is not UTF-8 cannot be shown as it is.
         self.name = name.encode(errors="replace").decode()
         self.path, self.kind, self.entry = path, kind, entry
+        self.colour = colour  # of what was added, as in the gauge
         if kind != "folder":
             try:
                 self.size_text = GLib.format_size(os.lstat(path).st_size)
@@ -25,10 +27,10 @@ class Node(GObject.Object):
                 self.size_text = "?"
 
 
-def added(entry):
+def added(entry, colour):
     """The node of something the user added."""
     kind = "folder" if os.path.isdir(entry.source) else "file"
-    return Node(entry.target, entry.source, kind, entry)
+    return Node(entry.target, entry.source, kind, entry, colour)
 
 
 def children(node):
@@ -58,23 +60,26 @@ class TreeLine(Gtk.TreeExpander):
         super().__init__()
         self._measure = measure
         self._binding = None
-        line = Gtk.Box(spacing=8, margin_top=2, margin_bottom=2, margin_end=8)
+        line = Gtk.Box(spacing=8, margin_top=4, margin_bottom=4, margin_end=8)
+        self.swatch = Gtk.Box(width_request=10, height_request=10,
+                              valign=Gtk.Align.CENTER)
         self.icon = Gtk.Image()
-        self.name = Gtk.Label(xalign=0)
-        self.source = Gtk.Label(xalign=0, hexpand=True,
-                                ellipsize=Pango.EllipsizeMode.MIDDLE)
-        self.source.add_css_class("dim-label")
+        self.name = Gtk.Label(xalign=0, hexpand=True,
+                              ellipsize=Pango.EllipsizeMode.MIDDLE)
         self.size = Gtk.Label()
-        for widget in (self.icon, self.name, self.source, self.size):
+        self.size.add_css_class("dim-label")
+        for widget in (self.swatch, self.icon, self.name, self.size):
             line.append(widget)
         self.set_child(line)
 
     def show_row(self, row):
         node = row.get_item()
         self.set_list_row(row)
+        self.swatch.set_visible(bool(node.entry))
+        self.swatch.set_css_classes([f"swatch-{node.colour % len(COLOURS)}"])
         set_icon(self.icon, node)
         self.name.set_label(node.name)
-        self.source.set_label(node.path if node.entry else "")
+        self.set_tooltip_text(node.path if node.entry else None)
         self._binding = node.bind_property("size-text", self.size, "label",
                                            GObject.BindingFlags.SYNC_CREATE)
         if node.kind == "folder":

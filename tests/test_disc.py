@@ -85,5 +85,23 @@ class DiscTest(unittest.TestCase):
                              (udf, test_write, keep_open), kind)
 
 
+    def test_the_disc_is_said_in_words(self):
+        for info, said in (
+                ("DVD+R, blank, 9 MiB free", "Blank DVD+R, 9 MB free"),
+                ("CD-R, appendable, 9 MiB free", "CD-R with files on it, 9 MB free"),
+                ("CD-R, complete, 0 MiB free", "Closed CD-R"),
+                ("DVD+RW, complete, 9 MiB free", "DVD+RW with files on it, 9 MB free"),
+                ("CD-R, in an unknown state, 0 MiB free", "CD-R in an unknown state")):
+            self.assertEqual(disc.describe(disc.parse(info), "9 MB"), said)
+
+    def test_the_speed_is_said_as_a_multiple(self):
+        for info, said in (
+                ("DVD+R, blank, 9 MiB free\nWrite speeds: 3324, 5540 kB/s", "2.4x"),
+                ("CD-R, blank, 9 MiB free", "1x"),
+                ("BD-R, blank, 9 MiB free\nWrite speeds: 8992 kB/s", "2x")):
+            self.assertEqual(disc.speed_text(disc.parse(info)), f"{said}, the slowest")
+        unknown = disc.Disc("profile 0x50", "blank", 1, False)
+        self.assertEqual(disc.speed_text(unknown), "The slowest")
+
 if __name__ == "__main__":
     unittest.main()

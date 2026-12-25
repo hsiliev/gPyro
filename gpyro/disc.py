@@ -21,6 +21,10 @@ SEQUENTIAL = {"CD-R", "CD-RW", "DVD-R", "DVD-RW (sequential)", "DVD-R DL", "DVD+
 FAMILIES = {"CD": (None, 176), "DVD": ("1.02", 1385), "BD-": ("2.50", 4496)}
 TEST_WRITE = {"CD-R", "CD-RW", "DVD-R", "DVD-R DL", "DVD-RW (sequential)"}
 BLANKABLE = {"CD-RW", "DVD-RW (sequential)"}
+# The sizes to plan for while the drive holds no disc to write, in bytes.
+SIZES = (("CD-R", 737_280_000), ("DVD+R", 4_700_372_992),
+         ("DVD+R DL", 8_547_991_552), ("BD-R", 25_025_314_816),
+         ("BD-R DL", 50_050_629_632))
 # The kinds of disc the kernel reports about, by its row in the drive table.
 KERNEL_ROWS = {
     "Can write CD-R": {"CD-R"},
@@ -112,6 +116,32 @@ def best_udf(disc):
 def slowest_speed(disc):
     """The slowest the drive offers, else 1x, which it rounds to one it has."""
     return min(disc.speeds, default=_family(disc)[1])
+
+
+def writable(disc):
+    """Whether something can still be written to it."""
+    return (disc is not None and disc.kind in OVERWRITABLE | SEQUENTIAL
+            and (disc.kind in OVERWRITABLE
+                 or disc.state in ("blank", "appendable")))
+
+
+def describe(disc, free):
+    """The disc in words; `free` is its free space as text."""
+    if disc.state == "blank":
+        return f"Blank {disc.kind}, {free} free"
+    if disc.state == "in an unknown state":
+        return f"{disc.kind} in an unknown state"
+    if disc.state == "complete" and disc.kind in SEQUENTIAL:
+        return f"Closed {disc.kind}"
+    return f"{disc.kind} with files on it, {free} free"
+
+
+def speed_text(disc):
+    """The speed that will be used, as a multiple of 1x."""
+    single = _family(disc)[1]
+    if not single:
+        return "The slowest"
+    return f"{round(slowest_speed(disc) / single, 1):g}x, the slowest"
 
 
 def can_simulate(disc):

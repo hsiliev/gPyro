@@ -111,6 +111,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stack.remove(page)
             self.back.set_visible(False)
             self._allow_save(True)
+            self.page.fit.read()  # The disc may have been changed.
 
     def _allow_save(self, allowed):
         """Only the compilation can be saved, not what is shown over it."""

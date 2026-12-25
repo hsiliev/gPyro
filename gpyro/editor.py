@@ -5,7 +5,7 @@ import threading
 
 from gi.repository import Gio, GLib, Gtk
 
-from gpyro import dialogs, grid, tree
+from gpyro import APP_ID, dialogs, fit, grid, tree
 from gpyro.compilation import SUFFIX, Compilation, CompilationError, size_of
 
 
@@ -20,40 +20,52 @@ class EditorPage(Gtk.Box):
         self.dirty = False
         self._sizes = {}  # path -> bytes, filled in by threads
         self._waiting = {}  # path -> nodes whose size is being counted
+        self._colours = 0  # given out so far
 
-        top = Gtk.Box(spacing=8)
-        top.append(Gtk.Label(label="Disc name"))
-        self.volume = Gtk.Entry(text=self.compilation.volume, max_length=32,
-                                hexpand=True)
-        self.volume.connect("changed", self._on_volume)
-        top.append(self.volume)
-        self.append(top)
-
+        self._add_actions()
         tools = Gtk.Box(spacing=8)
-        for label, callback in (
-                ("Add files…", lambda: self._choose("Add files", "open_multiple")),
-                ("Add folder…", lambda: self._choose("Add folders",
-                                                     "select_multiple_folders")),
-                ("Remove", self._remove)):
-            button = Gtk.Button(label=label)
-            button.connect("clicked", lambda _, f=callback: f())
-            tools.append(button)
-        self.remove = button
-        self.remove.set_tooltip_text("Removes what you added, not parts of it")
+        self.volume = Gtk.Entry(text=self.compilation.volume, max_length=32,
+                                hexpand=True, tooltip_text="Disc name",
+                                placeholder_text="Disc name")
+        self.volume.connect("changed", self._on_volume)
+        tools.append(self.volume)
+        self.remove = Gtk.Button(label="Remove", visible=False,
+                                 tooltip_text="Removes what you added, not parts of it")
+        self.remove.connect("clicked", lambda *_: self._remove())
+        tools.append(self.remove)
+        tools.append(self._add_button())
         self.append(tools)
-        self.append(self._views())
-        tools.append(self._switch())
-
-        bottom = Gtk.Box(spacing=8)
-        self.total = Gtk.Label(xalign=0, hexpand=True)
-        bottom.append(self.total)
+        views = self._views()
+        self.fit = fit.Fit(window.program, self._show_total)
+        self.total = self.fit.total
         self.burn = Gtk.Button(label="Burn…")
         self.burn.add_css_class("suggested-action")
         self.burn.connect("clicked", self._on_burn)
-        bottom.append(self.burn)
-        self.append(bottom)
+        self.fit.line.append(self.burn)
+        self.append(views)
+        self.append(self.fit)
+        tools.append(self._switch())
 
         self._add_nodes(self.compilation.entries)
+        self.fit.read()
+
+    def _add_actions(self):
+        """What "Add…" offers."""
+        actions = Gio.SimpleActionGroup()
+        for name, title, method in (
+                ("add-files", "Add files", "open_multiple"),
+                ("add-folders", "Add folders", "select_multiple_folders")):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate",
+                           lambda *_, t=title, m=method: self._choose(t, m))
+            actions.add_action(action)
+        self.insert_action_group("editor", actions)
+
+    def _add_button(self):
+        menu = Gio.Menu()
+        menu.append("Files…", "editor.add-files")
+        menu.append("Folders…", "editor.add-folders")
+        return Gtk.MenuButton(label="Add…", menu_model=menu)
 
     def _views(self):
         """The files of the disc, as a list or as tiles; files can be dropped on it."""
@@ -64,13 +76,29 @@ class EditorPage(Gtk.Box):
         self.views.add_child(self.grid)
         frame = Gtk.Frame(child=self.views, vexpand=True)
         self.drop_area = Gtk.Overlay(child=frame)
-        self.hint = Gtk.Label(
-            label="Add files and folders, or drop them here.\n"
-                  "A compilation or disc image dropped here is opened.",
-            justify=Gtk.Justification.CENTER, can_target=False)
+        self.hint = self._hint()
         self.drop_area.add_overlay(self.hint)
         dialogs.accept_files(self.drop_area, self._on_drop)
         return self.drop_area
+
+    def _hint(self):
+        """What to do with an empty compilation."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                      halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        box.append(Gtk.Image(icon_name=APP_ID, pixel_size=96))
+        title = Gtk.Label(label="Drop files and folders here")
+        title.add_css_class("title-3")
+        box.append(title)
+        more = Gtk.Label(label="or open a compilation or disc image")
+        more.add_css_class("dim-label")
+        box.append(more)
+        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=6)
+        buttons.append(self._add_button())
+        opening = Gtk.Button(label="Open…")
+        opening.connect("clicked", lambda *_: self.window.open())
+        buttons.append(opening)
+        box.append(buttons)
+        return box
 
     def _tree(self):
         model = Gtk.TreeListModel.new(self.top, False, False, tree.children)
@@ -184,7 +212,7 @@ class EditorPage(Gtk.Box):
         return [node for node in nodes if node.entry]
 
     def _allow_remove(self):
-        self.remove.set_sensitive(bool(self._selected()))
+        self.remove.set_visible(bool(self._selected()))
 
     def _remove(self):
         for node in self._selected():
@@ -208,7 +236,8 @@ class EditorPage(Gtk.Box):
     def _add_nodes(self, entries):
         """Show new entries, opened; what was open stays so."""
         for entry in entries:
-            node = tree.added(entry)
+            node = tree.added(entry, self._colours)
+            self._colours += 1
             self.top.append(node)
             row = self.selection.get_model().get_child_row(self.top.get_n_items() - 1)
             row.set_expanded(True)
@@ -241,9 +270,6 @@ class EditorPage(Gtk.Box):
         return GLib.SOURCE_REMOVE
 
     def _show_total(self):
-        sizes = [self._sizes.get(e.source) for e in self.compilation.entries]
-        total = "counting…" if None in sizes else GLib.format_size(sum(sizes))
-        self.burn.set_sensitive(bool(sizes) and None not in sizes)
-        self.hint.set_visible(not sizes)
-        items = "item" if len(sizes) == 1 else "items"
-        self.total.set_label(f"{len(sizes)} {items}, {total}")
+        items = [(self._sizes.get(node.path), node.colour) for node in self.top]
+        self.burn.set_sensitive(self.fit.show_files(items))
+        self.hint.set_visible(not items)

@@ -14,7 +14,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from gpyro import burn, dialogs  # noqa: E402
+from gpyro import burn, dialogs, disc  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
 from gpyro.editor import EditorPage  # noqa: E402
@@ -34,10 +34,10 @@ drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
    printf '\rwriting  50%%  buffer  99%%' >&2
    sleep 0.2
    trap 'printf "\npyro: cancelled. An unfinished disc.\n" >&2; exit 1' INT
-   printf '\nclosing...\nVerifying...\n' >&2
+   printf '\nclosing...\nVerifying...\n\rverifying  40%%' >&2
    case "$(cat "$0.verify" 2>/dev/null)" in
    slow) while true; do sleep 0.05; done;;
-   bad) printf 'VERIFY FAILED. Different: [(3, 1)].\n' >&2; exit 1;;
+   bad) printf '\nVERIFY FAILED. Different: [(3, 1)].\n' >&2; exit 1;;
    esac
    exit $(cat "$0.status" 2>/dev/null || echo 0);;
 esac
@@ -147,7 +147,7 @@ class WindowTest(unittest.TestCase):
         """What the line of a row says."""
         widget = TreeLine(lambda node: None)
         widget.show_row(row)
-        return (widget.name.get_label(), widget.source.get_label(),
+        return (widget.name.get_label(), widget.get_tooltip_text(),
                 widget.size.get_label(), icon_names(widget.icon))
 
     def folder_of_drivers(self):
@@ -174,7 +174,7 @@ class WindowTest(unittest.TestCase):
         wait_until(lambda: self.shown(top)[2] != "…")
         self.assertEqual(self.shown(top)[:2], ("Drivers", folder))
         # The theme's coloured icons, by the kind of file, as in the file manager.
-        self.assertEqual(self.shown(readme)[:3], ("readme.txt", "", "3 bytes"))
+        self.assertEqual(self.shown(readme)[:3], ("readme.txt", None, "3 bytes"))
         self.assertIn("text-plain", self.shown(readme)[3])
         self.assertEqual(self.shown(link)[3], ["emblem-symbolic-link"])
         self.assertEqual(self.shown(net)[3], ["folder"])
@@ -232,10 +232,10 @@ class WindowTest(unittest.TestCase):
     def test_remove_works_on_what_was_added_in_the_grid_too(self):
         editor = self.grid_of_drivers()
         editor.grid.selection.select_item(0, True)
-        self.assertTrue(editor.remove.get_sensitive())
+        self.assertTrue(editor.remove.get_visible())
         editor.grid.view.emit("activate", 0)
         editor.grid.selection.select_item(0, True)
-        self.assertFalse(editor.remove.get_sensitive())
+        self.assertFalse(editor.remove.get_visible())
         editor.grid.up.emit("clicked")
         editor.grid.selection.select_item(0, True)
         editor.remove.emit("clicked")
@@ -305,9 +305,9 @@ class WindowTest(unittest.TestCase):
         editor = self.editor()
         editor.add_paths([self.folder_of_drivers()])
         editor.selection.select_item(1, True)  # a folder inside
-        self.assertFalse(editor.remove.get_sensitive())
+        self.assertFalse(editor.remove.get_visible())
         editor.selection.select_item(0, True)
-        self.assertTrue(editor.remove.get_sensitive())
+        self.assertTrue(editor.remove.get_visible())
         editor.remove.emit("clicked")
         self.assertEqual((self.names(editor), self.tree(editor)), ([], []))
         self.assertTrue(editor.hint.get_visible())
@@ -388,11 +388,11 @@ class WindowTest(unittest.TestCase):
     def test_files_are_added_counted_and_removed(self):
         editor = self.editor()
         self.picked = [[Gio.File.new_for_path(self.file("a.txt"))]]
-        click(editor, "Add files…")
+        editor.activate_action("editor.add-files", None)
         wait_until(lambda: "counting" not in editor.total.get_label())
-        self.assertEqual(editor.total.get_label(), "1 item, 3 bytes")
+        self.assertIn("1 item, 3 bytes.", editor.total.get_label())
         editor.selection.select_item(0, True)
-        click(editor, "Remove")
+        editor.remove.emit("clicked")
         self.assertEqual(self.names(editor), [])
         self.assertFalse(editor.burn.get_sensitive())
 
@@ -487,7 +487,7 @@ class WindowTest(unittest.TestCase):
         return page
 
     def test_a_burn_shows_how_it_ends(self):
-        for status, said in ((0, "Finished successfully."),
+        for status, said in ((0, "Burned and verified"),
                              (3, "could not be verified"),
                              (1, "Failed: pyro stopped unexpectedly")):
             self.file("pyro.status", str(status))
@@ -500,7 +500,7 @@ class WindowTest(unittest.TestCase):
             wait_until(lambda: not page.busy)
             self.assertIn(said, page.status.get_label())
             if status == 0:
-                self.assertEqual(page.progress.get_fraction(), 1)
+                self.assertEqual(page.bars.write.get_fraction(), 1)
             self.assertTrue(self.window.back.get_sensitive())
             log = page.log.get_buffer()
             self.assertIn("closing...", log.get_text(log.get_start_iter(),
@@ -559,7 +559,7 @@ class WindowTest(unittest.TestCase):
             self.file("pyro.disc", disc + "\n")
         self.window.show_burn(image=self.file("a.iso", "x" * size))
         page = self.window.page
-        wait_until(lambda: page.verdict.get_label() != "")
+        wait_until(lambda: page.verdict.get_label() or page.start.get_sensitive())
         return page
 
     def test_settings_are_offered_only_when_the_disc_can_take_the_job(self):
@@ -571,7 +571,8 @@ class WindowTest(unittest.TestCase):
         page.refresh.emit("clicked")
         wait_until(page.start.get_sensitive)
         self.assertTrue(page.settings.get_visible())
-        self.assertIn("can be written", page.verdict.get_label())
+        self.assertEqual(page.status.get_label(), "Ready to burn")
+        self.assertFalse(page.verdict.get_visible())
 
     def test_the_refresh_button_says_refresh(self):
         self.assertEqual(self.image_page().refresh.get_tooltip_text(), "Refresh")
@@ -655,6 +656,168 @@ class WindowTest(unittest.TestCase):
         wait_until(lambda: not page.busy)
         self.assertEqual(page.status.get_label(), "Failed: cancelled.")
 
+
+    def fit(self, disc="DVD+RW, blank, 4483 MiB free", files=(("a.txt", "abc"),)):
+        """An editor that has seen the drive and counted its files."""
+        self.file("pyro.disc", disc + "\n")
+        editor = self.editor()
+        editor.add_paths([self.file(*each) for each in files])
+        wait_until(lambda: "counting" not in editor.total.get_label())
+        return editor
+
+    def chosen(self, editor):
+        return editor.fit.disc.get_selected_item().get_string()
+
+    def test_the_editor_says_whether_it_fits_on_the_disc_in_the_drive(self):
+        editor = self.fit()
+        wait_until(lambda: "in the drive" in self.chosen(editor))
+        self.assertIn("DVD+RW", self.chosen(editor))
+        self.assertIn(f"Fits on a DVD+RW, {GLib.format_size(4483 << 20)} free",
+                      editor.total.get_label())
+        self.assertTrue(editor.burn.get_sensitive())
+
+    def test_what_is_too_big_is_said_and_cannot_be_burned(self):
+        editor = self.fit("CD-R, appendable, 0 MiB free")
+        wait_until(lambda: "too big" in editor.total.get_label())
+        self.assertIn("3 bytes too big for a CD-R", editor.total.get_label())
+        self.assertTrue(editor.total.has_css_class("error"))
+        self.assertFalse(editor.burn.get_sensitive())
+
+    def test_with_no_disc_to_write_a_size_is_chosen_by_hand(self):
+        editor = self.fit("CD-R, complete, 0 MiB free")
+        wait_until(lambda: not editor.fit.reading)
+        self.assertIn("DVD+R,", self.chosen(editor))
+        editor.fit.disc.set_selected(0)
+        self.assertIn("Fits on a CD-R", editor.total.get_label())
+        # A choice made by hand stays when a disc turns up.
+        self.file("pyro.disc", "BD-R, blank, 23000 MiB free\n")
+        editor.fit.refresh.emit("clicked")
+        wait_until(lambda: not editor.fit.reading)
+        self.assertIn("CD-R,", self.chosen(editor))
+
+    def test_the_drive_is_read_again_after_the_burn_page(self):
+        editor = self.fit("CD-R, complete, 0 MiB free")
+        wait_until(lambda: not editor.fit.reading)
+        self.window.show_burn(image=self.file("a.iso"))
+        self.file("pyro.disc", "BD-R, blank, 23000 MiB free\n")
+        self.window.go_back()
+        wait_until(lambda: "BD-R" in self.chosen(editor))
+
+    def test_no_drive_leaves_the_sizes(self):
+        self.file("pyro.drives", "")
+        editor = self.fit()
+        wait_until(lambda: not editor.fit.reading)
+        self.assertNotIn("in the drive", self.chosen(editor))
+
+    def test_what_was_added_has_a_colour_of_its_own(self):
+        editor = self.editor()
+        editor.add_paths([self.folder_of_drivers(), self.file("a.txt")])
+        colours = []
+        for row in self.rows(editor):
+            line = TreeLine(lambda node: None)
+            line.show_row(row)
+            colours.append(line.swatch.get_css_classes()
+                           if line.swatch.get_visible() else None)
+        self.assertEqual(colours, [["swatch-0"], None, None, None, ["swatch-1"]])
+
+    def test_the_empty_compilation_says_what_to_do(self):
+        editor = self.editor()
+        self.picked = [Gio.File.new_for_path(self.saved("c.gpyro"))]
+        click(editor.hint, "Open…")
+        self.assertEqual(self.window.page.volume.get_text(), "SAVED")
+
+    def test_add_takes_files_or_folders(self):
+        editor = self.editor()
+        os.mkdir(self.path("folder"))
+        self.picked = [[Gio.File.new_for_path(self.path("folder"))]]
+        editor.activate_action("editor.add-folders", None)
+        self.assertEqual(self.names(editor), ["folder"])
+
+    def bars(self, page):
+        return [(bar.get_text(), round(bar.get_fraction(), 2))
+                for bar in (page.bars.write, page.bars.buffer, page.bars.verify)]
+
+    def test_writing_buffer_and_verification_each_have_a_bar(self):
+        self.file("pyro.verify", "slow")
+        page = self.burn()
+        self.assertFalse(page.start.get_visible())
+        wait_until(lambda: page.bars.verify.get_fraction() > 0)
+        self.assertEqual(self.bars(page), [("Write: done", 1), ("Buffer", 0),
+                                           ("Verify: 40%", 0.4)])
+        self.assertEqual(page.status.get_label(), "Verifying")
+        # The buffer is beside the writing, the verification below both.
+        where = [page.bars.query_child(bar)[:2] for bar in
+                 (page.bars.write, page.bars.buffer, page.bars.verify)]
+        self.assertEqual(where, [(0, 0), (1, 0), (0, 1)])
+        page.cancel.emit("clicked")
+        wait_until(lambda: not page.busy)
+
+    def test_a_finished_burn_offers_another_copy(self):
+        page = self.burn()
+        wait_until(lambda: not page.busy)
+        wait_until(page.start.get_sensitive)
+        self.assertEqual((page.status.get_label(), page.start.get_label()),
+                         ("Burned and verified", "Burn another copy"))
+        self.assertEqual(self.bars(page)[2], ("Verify: done", 1))
+        self.assertFalse(page.details.get_expanded())
+        page.refresh.emit("clicked")  # starting over
+        wait_until(page.start.get_sensitive)
+        self.assertEqual((page.status.get_label(), page.start.get_label(),
+                          page.bars.get_visible()), ("Ready to burn", "Burn", False))
+
+    def test_a_failure_opens_the_details(self):
+        self.file("pyro.verify", "bad")
+        page = self.burn()
+        wait_until(lambda: not page.busy)
+        self.assertTrue(page.details.get_expanded())
+
+    def test_a_test_write_is_not_verified(self):
+        self.file("pyro.disc", "CD-R, blank, 700 MiB free\n")
+        self.window.show_burn(image=self.file("a.iso"))
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        page.simulate.set_active(True)
+        page.start.emit("clicked")
+        self.assertFalse(page.bars.verify.get_visible())
+        wait_until(lambda: not page.busy)
+        self.assertEqual(page.status.get_label(), "Test write finished")
+
+    def test_files_that_exactly_fill_the_disc_fit(self):
+        editor = self.editor()
+        path = self.path("full.bin")
+        with open(path, "wb") as file:
+            file.truncate(dict(disc.SIZES)["CD-R"])
+        self.file("pyro.disc", "CD-R, complete, 0 MiB free\n")
+        editor.fit.read()
+        wait_until(lambda: not editor.fit.reading)
+        editor.fit.disc.set_selected(0)
+        editor.add_paths([path])
+        wait_until(editor.burn.get_sensitive)
+        self.assertIn("Fits on a CD-R, 0 bytes free", editor.total.get_label())
+        self.assertFalse(editor.total.has_css_class("error"))
+
+    def test_while_writing_the_form_is_locked_and_the_bars_follow(self):
+        # The fake waits for the answer, so the events can be given by hand.
+        self.window.show_burn(image=self.file("a.iso"))
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        with mock.patch.object(dialogs, "confirm"):
+            page.start.emit("clicked")
+            wait_until(lambda: page.job.asking)
+            self.assertFalse(page.options.get_sensitive())
+            page._on_event(("progress", 42, 97))
+            self.assertEqual(self.bars(page)[:2], [("Write: 42%", 0.42),
+                                                   ("Buffer: 97%", 0.97)])
+            self.assertEqual(page.status.get_label(), "Writing at 1x")
+            page.cancel.emit("clicked")
+            wait_until(lambda: not page.busy)
+        self.assertTrue(page.options.get_sensitive())
+
+    def test_what_could_not_be_verified_is_not_shown_as_verified(self):
+        self.file("pyro.status", "3")
+        page = self.burn()
+        wait_until(lambda: not page.busy)
+        self.assertEqual(self.bars(page)[2], ("Verify: not done", 0))
 
 if __name__ == "__main__":
     unittest.main()

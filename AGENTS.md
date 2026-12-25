@@ -60,6 +60,9 @@ a statement that spans several. Those have not been run.
 | `gpyro/editor.py` | Files and folders of a data disc |
 | `gpyro/tree.py` | The rows of the editor's tree. Only top rows are entries and can be removed; what is below a folder is read from disk when it is opened |
 | `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; there are no saved preferences |
+| `gpyro/fit.py` | Below the files: the fill bar, whether they fit, and the disc size (read from the drive, else chosen by hand) |
+| `gpyro/gauge.py` | The fill bar, one colour of the icon for each item; the same colours mark the items in the list |
+| `gpyro/bars.py` | Progress of a burn: write and buffer side by side, verify below |
 | `gpyro/burn.py` | Drive, then proposed settings, progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
 | `gpyro/dialogs.py` | Wrappers of the GTK dialogs |
@@ -99,7 +102,8 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 - `drives` prints `DEVICE  VENDOR MODEL FIRMWARE` to stdout; `-d DEV info`
   prints the drive on the first line, then the disc.
 - `burn` writes everything to stderr. Progress is `\rwriting NN%  buffer NN%`,
-  with no newline.
+  then `\rverifying NN%` (pyro after 0.0.2; before that the verify bar only
+  pulses). Neither ends its line.
 - Before destroying data it asks `Type yes to continue:` and reads stdin. gPyro
   shows the lines before it in a dialog and answers only what the user chose.
   Do not replace this with `-y`.
@@ -120,6 +124,13 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 
 Every target is a name in the root folder of the disc. A change of the format needs a new
 `version`, and old files should still load: version 1 also had `udf`, which is ignored.
+
+## Planning for a disc
+
+The editor asks every drive for its disc (`pyro info`, read only) when it is made, on
+Refresh and when the burn page is left, and fills the bar against the first disc that can
+be written. Without one, the size is chosen from `disc.SIZES`. A size chosen by hand is
+kept. "Burn…" is off while the files are too big for the size shown.
 
 ## Burn page
 

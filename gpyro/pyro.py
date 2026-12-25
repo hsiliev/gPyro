@@ -16,7 +16,9 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 QUESTION = "Type yes to continue:"
-PROGRESS = re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%")
+# How far a burn has got, by the event it gives.
+PROGRESS = {"progress": re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%"),
+            "verifying": re.compile(r"verifying\s+(\d+)%")}
 # `target/release/pyro` of a libpyro checkout next to this one.
 CHECKOUT = Path(__file__).resolve().parents[2] / "libpyro/target/release/pyro"
 
@@ -35,8 +37,9 @@ def find_program():
 class Parser:
     """Turns what pyro prints during a job into events.
 
-    ("message", text), ("progress", percent, buffer) and ("question", text),
-    where text holds the lines that lead up to the question.
+    ("message", text), ("progress", percent, buffer), ("verifying", percent)
+    and ("question", text), where text holds the lines that lead up to the
+    question.
     """
 
     def __init__(self):
@@ -51,8 +54,8 @@ class Parser:
         if tail.startswith(QUESTION):
             events.append(("question", "\n".join(self._context)))
             self._context, self._pending = [], ""
-        elif match := PROGRESS.fullmatch(tail):
-            events.append(("progress", int(match[1]), int(match[2])))
+        elif event := _progress(tail):
+            events.append(event)
         return events
 
     def close(self):
@@ -64,10 +67,18 @@ class Parser:
         line = line.strip()
         if not line:
             return None
-        if match := PROGRESS.fullmatch(line):
-            return ("progress", int(match[1]), int(match[2]))
+        if event := _progress(line):
+            return event
         self._context.append(line)
         return ("message", line)
+
+
+def _progress(text):
+    """The event of a progress line, or None."""
+    for kind, pattern in PROGRESS.items():
+        if match := pattern.fullmatch(text):
+            return (kind, *map(int, match.groups()))
+    return None
 
 
 def list_drives(program):

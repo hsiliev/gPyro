@@ -1,4 +1,6 @@
+import os
 import unittest
+from unittest import mock
 
 import gi
 
@@ -19,6 +21,12 @@ def own_instance():
 
 @unittest.skipUnless(Gtk.init_check(), "no display available")
 class ApplicationTest(unittest.TestCase):
+    def setUp(self):
+        # The window looks into the drives when it opens: touch none.
+        patch = mock.patch.dict(os.environ, {"PYRO": "/bin/false"})
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_activate_opens_an_empty_compilation_and_quit_ends_it(self):
         app = own_instance()
         seen = []

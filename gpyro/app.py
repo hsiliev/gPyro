@@ -7,7 +7,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from gpyro import APP_ID, __version__  # noqa: E402
+from gpyro import APP_ID, __version__, gauge  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
 
 
@@ -25,7 +25,8 @@ class Application(Gtk.Application):
                 os.path.join(os.path.dirname(__file__), "icons"))
             # Themes give grid cells a wide margin, too wide for compact view.
             style = Gtk.CssProvider()
-            style.load_from_data(b"gridview > child box.compact { margin: 0; }")
+            style.load_from_data(
+                (gauge.CSS + "gridview > child box.compact { margin: 0; }").encode())
             Gtk.StyleContext.add_provider_for_display(
                 display, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Gtk.Window.set_default_icon_name(APP_ID)

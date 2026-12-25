@@ -66,6 +66,17 @@ class ParserTest(unittest.TestCase):
              ("progress", 40, 90), ("message", "closing...")])
 
 
+class VerifyProgressTest(unittest.TestCase):
+    def test_how_far_the_verification_got_is_read(self):
+        parser = pyro.Parser()
+        events = parser.feed("Verifying...\n\rverifying  40%")
+        events += parser.feed("\rverifying 100%\nVerified.\n")
+        self.assertEqual(
+            [e for i, e in enumerate(events) if e not in events[:i]],
+            [("message", "Verifying..."), ("verifying", 40), ("verifying", 100),
+             ("message", "Verified.")])
+
+
 class JobTest(unittest.TestCase):
     def test_a_burn_after_a_yes(self):
         events, results = run(program(self, BURN))

@@ -11,6 +11,15 @@ from gpyro import APP_ID, __version__, gauge  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
 
 
+# Themes give grid cells a margin too wide for compact view, and may draw the
+# lines between the parts of a menu so that they cannot be seen.
+STYLE = """
+gridview > child box.compact { margin: 0; }
+popover.menu separator {
+    background-color: alpha(currentColor, 0.2); min-height: 1px; }
+"""
+
+
 class Application(Gtk.Application):
     def __init__(self):
         # The window is matched to the .desktop file, and its icon, by this name.
@@ -23,10 +32,9 @@ class Application(Gtk.Application):
         if display := Gdk.Display.get_default():
             Gtk.IconTheme.get_for_display(display).add_search_path(
                 os.path.join(os.path.dirname(__file__), "icons"))
-            # Themes give grid cells a wide margin, too wide for compact view.
             style = Gtk.CssProvider()
             style.load_from_data(
-                (gauge.CSS + "gridview > child box.compact { margin: 0; }").encode())
+                (gauge.CSS + STYLE).encode())
             Gtk.StyleContext.add_provider_for_display(
                 display, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Gtk.Window.set_default_icon_name(APP_ID)

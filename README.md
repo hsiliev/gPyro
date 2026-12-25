@@ -6,6 +6,9 @@ how it works inside.
 
 ![gPyro editing a data disc, with sample data](docs/screenshot.png)
 
+Please report problems in the
+[issue tracker](https://github.com/hsiliev/gPyro/issues).
+
 ## Install
 
 A release attaches a Debian package (`.deb`) to the

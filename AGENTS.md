@@ -96,7 +96,7 @@ a statement that spans several. Those have not been run.
 
 libpyro (`git@github.com:hsiliev/libpyro.git`, expected at `../libpyro`) is a
 Rust library with the command line tool `pyro`. It talks to drives with its own
-MMC commands. Its README says it is not ready for use.
+MMC commands.
 
 gPyro runs `pyro` as a separate process, so a crash of the window does not stop
 the writing. It is found as `$PYRO`, else `pyro` on `PATH`, else

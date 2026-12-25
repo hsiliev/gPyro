@@ -133,7 +133,6 @@ class JobTest(unittest.TestCase):
              "/a=/a"])
 
 
-@unittest.skipUnless(os.path.isfile(pyro.find_program()), "pyro is not built")
 class VersionTest(unittest.TestCase):
     def test_pyro_must_be_new_enough(self):
         for version in ("0.0.3", "0.1.0", "1.0.0"):
@@ -148,6 +147,7 @@ class VersionTest(unittest.TestCase):
             pyro.require("/nonexistent/pyro")
 
 
+@unittest.skipUnless(os.path.isfile(pyro.find_program()), "pyro is not built")
 class RealPyroTest(unittest.TestCase):
     """Builds an image file, so no drive is touched."""
 

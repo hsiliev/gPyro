@@ -15,19 +15,12 @@ from gpyro.window import MainWindow  # noqa: E402
 # lines between the parts of a menu so that they cannot be seen.
 STYLE = """
 gridview > child box.compact { margin: 0; }
-.row-button { min-width: 0; min-height: 0; padding: 3px; opacity: 0; }
-.row-button.shown,
-row:hover .row-button, row:selected .row-button,
-gridview > child:hover .row-button, gridview > child:selected .row-button {
-    opacity: 1; }
-.row-button:disabled { opacity: 0; }
-.row-button.remove { color: #d7262f; }
-.row-button.put-back { color: #2e8b2e; }
-/* The colours would not show on the blue of a selection. */
-row:selected .row-button, gridview > child:selected .row-button {
-    background-color: white; }
+/* Green, where the theme has a blue picture of a ticked box. */
+checkbutton.on-disc check:checked {
+    -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
+    -gtk-icon-size: 14px; color: white; background: #2e8b2e;
+    border: 1px solid #2e8b2e; border-radius: 3px; }
 .left-out label, .left-out image, .left-out .swatch { opacity: 0.45; }
-.left-out button image { opacity: 1; }
 .fact { padding: 4px 10px; border-radius: 8px; }
 .low-buffer { background-color: #e8590c; color: white; }
 .low-buffer label { color: white; opacity: 1; }

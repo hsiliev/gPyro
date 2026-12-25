@@ -30,26 +30,32 @@ class Tile(Gtk.Box):
             self.name.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
             self.name.set_lines(2)
             self.name.set_justify(Gtk.Justification.CENTER)
-        self._node = None
-        self.action = tree.row_button(lambda: self._node, act)
+        self._node = self._watch = None
+        self.tick = tree.tick_box(lambda: self._node, act)
         if compact:
-            for widget in (self.icon, self.name, self.action):
+            for widget in (self.tick, self.icon, self.name):
                 self.append(widget)
         else:
-            # The button sits in the picture's corner.
+            # The box sits in the picture's corner.
             picture = Gtk.Overlay(child=self.icon)
-            self.action.set_halign(Gtk.Align.END)
-            self.action.set_valign(Gtk.Align.START)
-            picture.add_overlay(self.action)
+            self.tick.set_halign(Gtk.Align.START)
+            self.tick.set_valign(Gtk.Align.START)
+            picture.add_overlay(self.tick)
             self.append(picture)
             self.append(self.name)
 
     def show_node(self, node):
         self._node = node
-        tree.dress(self, self.action, node)
+        self._watch = node.connect(
+            "notify::state", lambda *_: tree.dress(self, self.tick, node))
+        tree.dress(self, self.tick, node)
         tree.set_icon(self.icon, node)
         self.name.set_label(node.name)
         self.set_tooltip_text(node.path if node.entry else None)
+
+    def forget_node(self):
+        """The tile is about to show another node."""
+        self._node.disconnect(self._watch)
 
 
 class Grid(Gtk.Box):
@@ -82,6 +88,7 @@ class Grid(Gtk.Box):
         factory.connect("setup", lambda _, item: item.set_child(
             Tile(compact, self._act)))
         factory.connect("bind", lambda _, item: item.get_child().show_node(item.get_item()))
+        factory.connect("unbind", lambda _, item: item.get_child().forget_node())
         self.view.set_orientation(Gtk.Orientation.HORIZONTAL if compact
                                   else Gtk.Orientation.VERTICAL)
         self.view.set_factory(factory)

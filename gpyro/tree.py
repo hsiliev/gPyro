@@ -43,16 +43,21 @@ def state(node):
     return "left" if node.part in node.owner.left_out else ""
 
 
-def row_button(node, act):
-    """The cross that takes a row or tile off the disc, or puts it back."""
-    button = Gtk.Button(valign=Gtk.Align.CENTER)
-    button.add_css_class("flat")
-    button.add_css_class("row-button")
-    button.connect("clicked", lambda *_: act(node()))
-    return button
+def tick_box(node, act):
+    """Ticked goes on the disc; clicking it calls act(node())."""
+    box = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+    box.add_css_class("on-disc")
+
+    def toggled(*_):
+        # Also ticked when a row is shown: only a click disagrees with the node.
+        if box.get_active() == (node().state != ""):
+            act(node())
+
+    box.connect("toggled", toggled)
+    return box
 
 
-def dress(widget, button, node):
+def dress(widget, box, node):
     """Show on a row or tile whether it goes on the disc."""
     left = node.state != ""
     struck = None
@@ -61,14 +66,12 @@ def dress(widget, button, node):
         struck.insert(Pango.attr_strikethrough_new(True))
     widget.name.set_attributes(struck)
     (widget.add_css_class if left else widget.remove_css_class)("left-out")
-    back = node.state == "left"
-    button.set_icon_name("edit-undo-symbolic" if back
-                         else "window-close-symbolic")
-    button.set_tooltip_text("Put back" if back else "Remove from the disc")
-    button.set_sensitive(node.state != "inside")
-    (button.add_css_class if back else button.remove_css_class)("shown")
-    button.add_css_class("put-back" if back else "remove")
-    button.remove_css_class("remove" if back else "put-back")
+    box.set_active(not left)
+    box.set_tooltip_text("Off the disc" if left else "On the disc")
+    # What is in a folder left out goes with it: no box, but room for one.
+    inside = node.state == "inside"
+    box.set_sensitive(not inside)
+    box.set_opacity(0 if inside else 1)
 
 
 def added(entry, colour):
@@ -100,7 +103,7 @@ def set_icon(image, node):
 
 class TreeLine(Gtk.TreeExpander):
     """The widget of a row. `measure` is asked for the size of a folder, `act`
-    is called when the button at the end of the row is clicked."""
+    is called when the tick box at the start of the row is clicked."""
 
     def __init__(self, measure, act):
         super().__init__()
@@ -114,9 +117,8 @@ class TreeLine(Gtk.TreeExpander):
                               ellipsize=Pango.EllipsizeMode.MIDDLE)
         self.size = Gtk.Label()
         self.size.add_css_class("dim-label")
-        self.action = row_button(lambda: self._node, act)
-        for widget in (self.swatch, self.icon, self.name, self.size,
-                       self.action):
+        self.tick = tick_box(lambda: self._node, act)
+        for widget in (self.tick, self.swatch, self.icon, self.name, self.size):
             line.append(widget)
         self.set_child(line)
 
@@ -125,8 +127,8 @@ class TreeLine(Gtk.TreeExpander):
         self.set_list_row(row)
         self._node = node
         self._watch = node.connect(
-            "notify::state", lambda *_: dress(self, self.action, node))
-        dress(self, self.action, node)
+            "notify::state", lambda *_: dress(self, self.tick, node))
+        dress(self, self.tick, node)
         self.swatch.set_visible(bool(node.entry))
         self.swatch.set_css_classes(["swatch", f"swatch-{node.colour % len(COLOURS)}"])
         set_icon(self.icon, node)

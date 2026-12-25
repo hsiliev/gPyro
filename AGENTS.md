@@ -61,7 +61,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/app.py` | `Gtk.Application`, menu actions, icon |
 | `gpyro/window.py` | Main window: the compilation with the burn page over it; menu New and Open; unsaved and busy guards; what a drop on an empty compilation does (`open_dropped`) |
 | `gpyro/editor.py` | Files and folders of a data disc |
-| `gpyro/tree.py` | The rows of the editor's tree; what is below a folder is read from disk when it is opened. The cross or "Put back" button of rows and tiles |
+| `gpyro/tree.py` | The rows of the editor's tree; what is below a folder is read from disk when it is opened. The "on the disc" tick box of rows and tiles |
 | `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; there are no saved preferences |
 | `gpyro/hint.py` | The empty compilation: the drive, whose tray opens while files are dragged over |
 | `gpyro/drive.py` | Draws the drive from the icon, moving the parts it names `tray`, `shadow` and `ground`: keep those ids |

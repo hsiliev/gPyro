@@ -70,6 +70,11 @@ def wait_until(condition, seconds=10):
         time.sleep(0.002)
 
 
+def flip(line):
+    """Click the tick box of a row or tile."""
+    line.tick.set_active(not line.tick.get_active())
+
+
 def buttons(widget, label):
     if isinstance(widget, Gtk.Button) and widget.get_label() == label:
         yield widget
@@ -357,35 +362,35 @@ class WindowTest(unittest.TestCase):
         whole = editor.total.get_label()
         readme = self.lines(editor)[2]
         self.assertEqual(readme.name.get_label(), "readme.txt")
-        self.assertEqual(readme.action.get_tooltip_text(), "Remove from the disc")
-        readme.action.emit("clicked")
+        self.assertEqual(readme.tick.get_active(), True)
+        flip(readme)
         readme = self.lines(editor)[2]
         self.assertTrue(readme.has_css_class("left-out"))
         self.assertIn("strikethrough", readme.name.get_attributes().to_string())
-        self.assertEqual((readme.action.get_icon_name(),
-                          readme.action.get_tooltip_text()),
-                         ("edit-undo-symbolic", "Put back"))
+        self.assertEqual((readme.tick.get_active(), readme.tick.get_tooltip_text()),
+                         (False, "Off the disc"))
         wait_until(lambda: editor.total.get_label() != whole)
         self.assertTrue(editor.dirty)
-        readme.action.emit("clicked")
+        flip(readme)
         self.assertEqual(editor.total.get_label(), whole)
         self.assertFalse(self.lines(editor)[2].has_css_class("left-out"))
         self.assertIsNone(self.lines(editor)[2].name.get_attributes())
 
     def test_what_is_in_a_folder_left_out_is_struck_without_a_button(self):
         editor = self.drivers()
-        self.lines(editor)[1].action.emit("clicked")  # the folder "net"
+        flip(self.lines(editor)[1])  # the folder "net"
         self.rows(editor)[1].set_expanded(True)
         inside = self.lines(editor)[2]
         self.assertEqual(inside.name.get_label(), "eth.bin")
         self.assertTrue(inside.has_css_class("left-out"))
-        self.assertFalse(inside.action.get_sensitive())
+        self.assertFalse(inside.tick.get_sensitive())
+        self.assertEqual(inside.tick.get_opacity(), 0)  # none, but room for it
 
     def test_the_sizes_are_of_what_goes_on_the_disc(self):
         editor = self.drivers()
         folder = self.rows(editor)[0].get_item()
         whole = folder.size_text
-        self.lines(editor)[2].action.emit("clicked")
+        flip(self.lines(editor)[2])
         wait_until(lambda: folder.size_text != whole)
         editor.burn.emit("clicked")
         # Without readme.txt: the other file, and the link itself.
@@ -398,31 +403,57 @@ class WindowTest(unittest.TestCase):
         whole = editor.total.get_label()
         top = self.lines(editor)[0]
         size = top.size.get_label()
-        top.action.emit("clicked")
+        flip(top)
         top, readme = self.lines(editor)[0], self.lines(editor)[2]
         self.assertEqual(self.names(editor), ["Drivers"])
         self.assertTrue(top.has_css_class("left-out"))
-        self.assertEqual(top.action.get_tooltip_text(), "Put back")
+        self.assertFalse(top.tick.get_active())
         self.assertEqual(top.size.get_label(), size)  # what would go back
         self.assertTrue(readme.has_css_class("left-out"))
-        self.assertFalse(readme.action.get_sensitive())
+        self.assertFalse(readme.tick.get_sensitive())
         self.assertFalse(editor.burn.get_sensitive())  # nothing to burn
         self.assertFalse(editor.hint.get_visible())  # the list is not empty
         self.assertTrue(editor.dirty)
-        top.action.emit("clicked")
+        flip(top)
         self.assertEqual(editor.total.get_label(), whole)
         self.assertTrue(editor.burn.get_sensitive())
         self.assertFalse(self.lines(editor)[0].has_css_class("left-out"))
 
-    def test_the_cross_is_red_and_put_back_is_green(self):
-        line = TreeLine(lambda node: None, lambda node: None)
-        for state, colour in (("", "remove"), ("left", "put-back"), ("", "remove")):
+    def test_every_line_starts_with_its_tick(self):
+        editor = self.drivers()
+        line = self.lines(editor)[0]
+        self.assertIs(line.get_child().get_first_child(), line.tick)
+        for tile in (Tile(), Tile(compact=True)):
             node = Node("a", "/a", Gio.FileType.REGULAR)
-            node.state = state
-            dress(line, line.action, node)
-            self.assertEqual(
-                [c for c in ("remove", "put-back") if line.action.has_css_class(c)],
-                [colour])
+            tile.show_node(node)
+            self.assertTrue(tile.tick.get_active())
+            self.assertEqual(tile.tick.get_halign() == Gtk.Align.START
+                             or tile.get_first_child() is tile.tick, True)
+
+    def test_a_tile_on_show_follows_what_is_done_to_its_file(self):
+        editor = self.drivers()
+        editor.grid_button.set_active(True)
+        node = editor.grid.selection.get_item(0)
+        tile = Tile(act=editor.act)
+        tile.show_node(node)
+        editor.act(node)  # as the Delete key does
+        self.assertTrue(tile.has_css_class("left-out"))
+        self.assertFalse(tile.tick.get_active())
+        flip(tile)
+        self.assertFalse(tile.has_css_class("left-out"))
+        tile.forget_node()
+        editor.act(node)
+        self.assertFalse(tile.has_css_class("left-out"))  # it shows another now
+
+    def test_showing_a_row_does_not_click_its_tick(self):
+        clicked = []
+        line = TreeLine(lambda node: None, clicked.append)
+        editor = self.drivers()
+        flip(self.lines(editor)[0])
+        for row in self.rows(editor)[:3]:  # one widget, reused
+            line.show_row(row)
+            line.forget_row()
+        self.assertEqual(clicked, [])
 
     def test_no_scrollbar_floats_over_the_buttons(self):
         editor = self.window.page
@@ -431,7 +462,7 @@ class WindowTest(unittest.TestCase):
 
     def test_adding_again_what_is_crossed_out_lists_it_once(self):
         editor = self.drivers()
-        self.lines(editor)[0].action.emit("clicked")
+        flip(self.lines(editor)[0])
         editor.add_paths([self.path("Drivers")])
         self.assertEqual(self.names(editor), ["Drivers"])
         self.assertFalse(self.lines(editor)[0].has_css_class("left-out"))

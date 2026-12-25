@@ -78,7 +78,7 @@ class EditorPage(Gtk.Box):
         factory.connect("bind", lambda _, item: item.get_child().show_row(item.get_item()))
         factory.connect("unbind", lambda _, item: item.get_child().forget_row())
         view = Gtk.ListView.new(self.selection, factory)
-        # A floating scrollbar would cover the buttons at the ends of the rows.
+        # A floating scrollbar would cover the sizes at the ends of the rows.
         self.list_scroll = Gtk.ScrolledWindow(child=view, vexpand=True,
                                               overlay_scrolling=False)
         return self.list_scroll
@@ -197,7 +197,7 @@ class EditorPage(Gtk.Box):
         return True
 
     def act(self, node):
-        """The button of a row or tile."""
+        """The tick box of a row or tile."""
         if node.state != "left":
             self._cross_out(node)
         elif node.entry:

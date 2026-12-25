@@ -9,9 +9,9 @@ Each release takes its notes from here: add a section `## <version>` before tagg
 - Erases a used CD-RW or DVD-RW before writing it, after asking, instead of
   refusing it.
 - Points out in orange a drive buffer that has fallen under 10% while writing.
-- Takes files and folders off the disc, also inside an added folder, with a cross
-  on the row or tile or the Delete key. They stay listed, struck through, with a
-  button to put them back. Your own files are not touched.
+- Takes files and folders off the disc, also inside an added folder: untick them
+  or press Delete. They stay listed, struck through, and a tick puts them back.
+  Your own files are not touched.
 
 - Asks what to do with files already on a disc that was left open: keep them,
   erase the disc first, or show only the new ones.

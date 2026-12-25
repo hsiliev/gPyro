@@ -4,7 +4,7 @@ import os
 
 from gi.repository import GLib, Gtk
 
-from gpyro import bars, dialogs, disc, pyro, speeds
+from gpyro import bars, dialogs, disc, mounts, pyro, speeds
 
 # Where the kernel says what the drives can do.
 DRIVE_TABLE = "/proc/sys/dev/cdrom/info"
@@ -78,7 +78,7 @@ class BurnPage(Gtk.Box):
         line.append(self.cancel)
         self.start = Gtk.Button(label="Burn", valign=Gtk.Align.END)
         self.start.add_css_class("suggested-action")
-        self.start.connect("clicked", lambda *_: self._burn())
+        self.start.connect("clicked", lambda *_: self._on_start())
         line.append(self.start)
         return line
 
@@ -257,6 +257,31 @@ class BurnPage(Gtk.Box):
         self._propose(found)
         self.settings.set_visible(True)
         self.start.set_sensitive(True)
+
+    def _on_start(self):
+        """Burn, once the disc is not mounted."""
+        device = self._device()
+        where = mounts.point(device)
+        if not where:
+            self._burn()
+            return
+
+        def unmounted(error):
+            self.start.set_sensitive(True)
+            if error:
+                dialogs.error(self.window, "Cannot unmount the disc", error)
+            elif self._device() == device:
+                self._on_start()  # It may be mounted a second time.
+
+        def answered(yes):
+            if yes:
+                self.start.set_sensitive(False)
+                mounts.unmount(where, unmounted)
+
+        dialogs.confirm(
+            self.window, "Unmount the disc?",
+            f"It is open at {where} and has to be unmounted before it can be "
+            "written.", "Unmount", answered)
 
     def _burn(self):
         source = dict(self.source)

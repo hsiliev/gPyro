@@ -16,7 +16,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from gpyro import burn, dialogs, disc  # noqa: E402
+from gpyro import burn, dialogs, disc, mounts  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
 from gpyro.editor import EditorPage  # noqa: E402
@@ -611,6 +611,48 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(page.simulate.get_visible())
         self.assertFalse(page.simulate.get_active())  # nor left ticked
         self.assertTrue(page.keep_open.get_visible())
+
+    def mounted(self, error=""):
+        """The disc of the fake drive is mounted; unmounting it gives `error`."""
+        table = self.file("mounts", "/dev/sr9 /media/me/OLD udf ro 0 0\n")
+        unmounted = []
+
+        def unmount(point, on_done):
+            unmounted.append(point)
+            if not error:
+                self.file("mounts", "")
+            GLib.idle_add(lambda: on_done(error) and False)
+
+        for name, value in (("TABLE", table), ("unmount", unmount)):
+            patch = mock.patch.object(mounts, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        return unmounted
+
+    def test_a_mounted_disc_is_unmounted_when_the_user_agrees(self):
+        unmounted = self.mounted()
+        page = self.burn()
+        wait_until(lambda: os.path.exists(self.path("pyro.args")) and not page.busy)
+        self.assertEqual(unmounted, ["/media/me/OLD"])
+        self.assertEqual(self.asked, ["Unmount the disc?", "Write to the disc?"])
+        self.assertEqual(page.status.get_label(), "Burned and verified")
+
+    def test_a_disc_left_mounted_is_not_written(self):
+        unmounted, self.yes = self.mounted(), False
+        page = self.burn()
+        wait_until(lambda: self.asked)
+        GLib.MainContext.default().iteration(False)
+        self.assertEqual((unmounted, page.busy), ([], False))
+        self.assertTrue(page.start.get_sensitive())
+        self.assertFalse(os.path.exists(self.path("pyro.args")))
+
+    def test_a_disc_that_cannot_be_unmounted_is_said(self):
+        self.mounted("target is busy")
+        page = self.burn()
+        wait_until(lambda: self.errors)
+        self.assertEqual(self.errors, [("Cannot unmount the disc", "target is busy")])
+        self.assertTrue(page.start.get_sensitive())
+        self.assertFalse(os.path.exists(self.path("pyro.args")))
 
     def test_with_several_drives_one_is_chosen_first(self):
         self.file("pyro.drives", "/dev/sr8  FIRST\n/dev/sr9  SECOND\n")

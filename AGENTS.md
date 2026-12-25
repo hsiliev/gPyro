@@ -73,6 +73,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
 | `gpyro/dialogs.py` | Questions and errors in Mint 27's layout (GTK 4's `AlertDialog` still has the old one); file dialogs and drops |
 | `gpyro/compilation.py` | The compilation model and `.gpyro` files |
+| `gpyro/mounts.py` | Whether the disc of a drive is mounted, and unmounting it; no GTK. Burn asks first |
 | `gpyro/pyro.py` | Runs the `pyro` program and reads what it prints |
 | `gpyro/icons/` | Application icon, in a `hicolor` tree (GTK 4 needs one): hand-drawn, in the colours of the sibling projects |
 | `packaging/` | `.deb` build script, control file, desktop entry |

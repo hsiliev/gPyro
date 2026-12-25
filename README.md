@@ -54,7 +54,7 @@ gPyro always reads the disc back; the verification can be cancelled.
 The kernel does not tell whether a drive writes Blu-ray or DVD+R
 discs, so for those `pyro` reports it when the burn starts.
 
-Before anything is written, gPyro shows the warning of `pyro` and asks. `pyro`
+A mounted disc is unmounted first, if you agree. Before anything is written, gPyro shows the warning of `pyro` and asks. `pyro`
 runs as a separate process, so a crash of the window does not stop a burn.
 
 ## Not implemented

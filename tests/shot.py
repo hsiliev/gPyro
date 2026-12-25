@@ -14,6 +14,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Gio, GLib, Graphene, Gtk  # noqa: E402
 
+from gpyro import mounts  # noqa: E402
 from gpyro.app import Application  # noqa: E402
 
 
@@ -108,6 +109,8 @@ def main(out):
             file.write(PYRO)
         os.chmod(f"{data}/pyro", 0o700)
         os.environ["PYRO"] = f"{data}/pyro"
+        # Its drive is made up: what is mounted here is not asked about.
+        mounts.TABLE = os.devnull
         app = Application()
         # A gPyro that is already open must not take this run over.
         app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)

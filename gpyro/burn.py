@@ -147,10 +147,11 @@ class BurnPage(Gtk.Box):
     def _propose(self, found):
         """Fit the settings to the disc."""
         self.speeds.offer(found, self.size)
-        self.simulate.set_sensitive(disc.can_simulate(found))
-        self.keep_open.set_sensitive(disc.can_keep_open(found))
-        for check in (self.simulate, self.keep_open):
-            if not check.get_sensitive():
+        # What the disc does not allow is not shown, and cannot stay ticked.
+        for check, allowed in ((self.simulate, disc.can_simulate(found)),
+                               (self.keep_open, disc.can_keep_open(found))):
+            check.set_visible(allowed)
+            if not allowed:
                 check.set_active(False)
         if self.format and not self._picked:
             self._suggesting = True

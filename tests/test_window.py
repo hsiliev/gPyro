@@ -596,19 +596,21 @@ class WindowTest(unittest.TestCase):
             page = self.image_page("CD-R, blank, 700 MiB free")
         self.assertIn("This drive cannot write", page.verdict.get_label())
 
-    def test_only_settings_the_disc_allows_can_be_changed(self):
+    def test_only_settings_the_disc_allows_are_shown(self):
         page = self.image_page("DVD+RW, blank, 4483 MiB free")
-        self.assertFalse(page.simulate.get_sensitive())
-        self.assertFalse(page.keep_open.get_sensitive())
+        self.assertFalse(page.simulate.get_visible())
+        self.assertFalse(page.keep_open.get_visible())
         self.file("pyro.disc", "CD-R, blank, 700 MiB free\n")
         page.refresh.emit("clicked")
-        wait_until(page.simulate.get_sensitive)
+        wait_until(page.simulate.get_visible)
+        self.assertTrue(page.keep_open.get_visible())
         page.simulate.set_active(True)
         self.file("pyro.disc", "DVD+R, blank, 4483 MiB free\n")
         page.refresh.emit("clicked")
         wait_until(lambda: "DVD+R" in page.disc.get_label())
-        self.assertFalse(page.simulate.get_active())
-        self.assertTrue(page.keep_open.get_sensitive())
+        self.assertFalse(page.simulate.get_visible())
+        self.assertFalse(page.simulate.get_active())  # nor left ticked
+        self.assertTrue(page.keep_open.get_visible())
 
     def test_with_several_drives_one_is_chosen_first(self):
         self.file("pyro.drives", "/dev/sr8  FIRST\n/dev/sr9  SECOND\n")

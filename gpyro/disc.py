@@ -25,6 +25,7 @@ BLANKABLE = {"CD-RW", "DVD-RW (sequential)"}
 SIZES = (("CD-R", 737_280_000), ("DVD+R", 4_700_372_992),
          ("DVD+R DL", 8_547_991_552), ("BD-R", 25_025_314_816),
          ("BD-R DL", 50_050_629_632))
+ASSUMED = "BD-R"  # of SIZES, until a disc or the user says otherwise
 # The kinds of disc the kernel reports about, by its row in the drive table.
 KERNEL_ROWS = {
     "Can write CD-R": {"CD-R"},

@@ -686,7 +686,9 @@ class WindowTest(unittest.TestCase):
     def test_with_no_disc_to_write_a_size_is_chosen_by_hand(self):
         editor = self.fit("CD-R, complete, 0 MiB free")
         wait_until(lambda: not editor.fit.reading)
-        self.assertIn("DVD+R,", self.chosen(editor))
+        self.assertIn("BD-R,", self.chosen(editor))  # assumed
+        self.assertIn(f"Fits on a BD-R, {GLib.format_size(25_025_314_816 - 3)} free",
+                      editor.total.get_label())
         editor.fit.disc.set_selected(0)
         self.assertIn("Fits on a CD-R", editor.total.get_label())
         # A choice made by hand stays when a disc turns up.

@@ -61,7 +61,9 @@ class Fit(Gtk.Box):
             kinds = [kind for kind, _ in self._sizes]
             # The last of its kind is the listed size, not the drive's.
             return len(kinds) - 1 - kinds[::-1].index(chosen[0])
-        return 0 if found else 1  # a DVD, the usual disc
+        if found:
+            return 0
+        return [kind for kind, _ in self._sizes].index(disc.ASSUMED)
 
     def _on_picked(self, *_):
         self._picked = True

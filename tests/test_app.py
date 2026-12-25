@@ -1,4 +1,5 @@
 import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -12,12 +13,13 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from gpyro import APP_ID
 from gpyro.app import Application
+from gpyro.compilation import Compilation
 
 
 def own_instance():
     """An application that a gPyro already open does not take over."""
     app = Application()
-    app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
+    app.set_flags(app.get_flags() | Gio.ApplicationFlags.NON_UNIQUE)
     return app
 
 
@@ -43,6 +45,35 @@ class ApplicationTest(unittest.TestCase):
         app.connect_after("activate", check)
         app.run([])
         self.assertEqual(seen, [("gPyro", [], ["<Control>o"], ["<Control>s"])])
+
+    def test_a_compilation_given_to_the_app_is_opened(self):
+        with tempfile.TemporaryDirectory() as folder:
+            saved = os.path.join(folder, "a.gpyro")
+            Compilation(volume="HOLIDAY").save(saved)
+            app = own_instance()
+            seen = []
+
+            def check(app, *_):
+                seen.append(app.get_windows()[0].page.compilation.volume)
+                app.quit()
+
+            app.connect_after("open", check)
+            app.run(["gpyro", saved])
+        self.assertEqual(seen, ["HOLIDAY"])
+
+    def test_something_else_given_to_the_app_just_opens_it(self):
+        # The desktop may hand over the place of a blank disc.
+        app = own_instance()
+        seen = []
+
+        def check(app, *_):
+            window = app.get_windows()[0]
+            seen.append((len(window.pages), window.page.compilation.entries))
+            app.quit()
+
+        app.connect_after("open", check)
+        app.run(["gpyro", "burn:///"])
+        self.assertEqual(seen, [(1, [])])
 
     def test_about_opens_with_nothing_selected(self):
         selected, shown = [], []

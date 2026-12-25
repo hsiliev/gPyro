@@ -17,7 +17,8 @@ The first release of gPyro, a disc burning application for Linux Mint 22 or late
   the disc, at the slowest speed unless you pick another, and always verifies.
 - Shows the burn on a disc: yellow as far as it is written, green as far as it
   is verified, red where sectors are bad, with the laser where it is.
-- Saves and opens compilations (`.gpyro`).
+- Saves and opens compilations (`.gpyro`), which the file manager shows with
+  gPyro's icon and opens with it.
 
 **Install**
 

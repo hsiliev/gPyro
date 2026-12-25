@@ -175,7 +175,7 @@ scale by area, the turns and the angle are not.
 ## Packaging
 
 `packaging/build-deb.sh` makes `gpyro_<version>_all.deb`: the code in `/usr/lib/gpyro`, a
-launcher in `/usr/bin`, the desktop entry and the icon. The version comes from the tag.
+launcher in `/usr/bin`, the desktop entry, the `.gpyro` file type and the icon. The version comes from the tag.
 
 Release notes come from `CHANGELOG.md` (`packaging/notes.sh`): add the version's section
 before its tag, or the release fails.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-gpyro">
+    <comment>gPyro compilation</comment>
+    <glob pattern="*.gpyro"/>
+    <icon name="io.github.hsiliev.gPyro"/>
+    <generic-icon name="io.github.hsiliev.gPyro"/>
+  </mime-type>
+</mime-info>

@@ -2,8 +2,8 @@
 Type=Application
 Name=gPyro
 Comment=Burn CDs, DVDs and Blu-ray discs
-Exec=gpyro
+Exec=gpyro %f
 Terminal=false
 Icon=io.github.hsiliev.gPyro
 Categories=GTK;AudioVideo;DiscBurning;
-MimeType=x-content/blank-cd;x-content/blank-dvd;x-content/blank-bd;
+MimeType=application/x-gpyro;x-content/blank-cd;x-content/blank-dvd;x-content/blank-bd;

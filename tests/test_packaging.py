@@ -1,10 +1,13 @@
 import os
+import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
 
 from gi.repository import GLib
 
-from gpyro import __version__, pyro
+from gpyro import APP_ID, __version__, pyro
 
 ENTRY = os.path.join(os.path.dirname(__file__), os.pardir, "packaging",
                      "io.github.hsiliev.gPyro.desktop")
@@ -17,6 +20,29 @@ class DesktopEntryTest(unittest.TestCase):
         handled = entry.get_string_list("Desktop Entry", "MimeType")
         for kind in ("cd", "dvd", "bd"):
             self.assertIn(f"x-content/blank-{kind}", handled)
+
+
+class FileTypeTest(unittest.TestCase):
+    """The file type, asked of a desktop that has only what gPyro declares."""
+
+    def test_a_compilation_has_gpyros_icon_and_opens_with_it(self):
+        with tempfile.TemporaryDirectory() as data:
+            os.makedirs(f"{data}/mime/packages")
+            shutil.copy(ENTRY.replace(".desktop", ".xml"), f"{data}/mime/packages")
+            subprocess.run(["update-mime-database", f"{data}/mime"], check=True)
+            ask = ("from gi.repository import Gio; "
+                   "kind = Gio.content_type_guess('a.gpyro', None)[0]; "
+                   "print(kind, Gio.content_type_get_icon(kind).get_names()[0])")
+            said = subprocess.run(
+                [sys.executable, "-c", ask], capture_output=True, text=True,
+                env={**os.environ, "XDG_DATA_HOME": data,
+                     "XDG_DATA_DIRS": data}).stdout.split()
+        self.assertEqual(said, ["application/x-gpyro", APP_ID])
+        entry = GLib.KeyFile()
+        entry.load_from_file(ENTRY, GLib.KeyFileFlags.NONE)
+        self.assertIn("application/x-gpyro",
+                      entry.get_string_list("Desktop Entry", "MimeType"))
+        self.assertEqual(entry.get_string("Desktop Entry", "Exec"), "gpyro %f")
 
 
 class PackageTest(unittest.TestCase):

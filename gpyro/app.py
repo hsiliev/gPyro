@@ -27,7 +27,8 @@ class Application(Gtk.Application):
     def __init__(self):
         # The window is matched to the .desktop file, and its icon, by this name.
         GLib.set_prgname(APP_ID)
-        super().__init__(application_id=APP_ID)
+        super().__init__(application_id=APP_ID,
+                         flags=Gio.ApplicationFlags.HANDLES_OPEN)
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -58,6 +59,14 @@ class Application(Gtk.Application):
     def do_activate(self):
         window = self.props.active_window or MainWindow(application=self)
         window.present()
+
+    def do_open(self, files, _count, _hint):
+        """A file opened with gPyro, also while it runs."""
+        self.activate()
+        window = self.props.active_window
+        path = files[0].get_path()
+        if path:
+            window.open_from_desktop(path)
 
     def _on_quit(self, *_):
         # Closing asks about a running burn or unsaved changes; the

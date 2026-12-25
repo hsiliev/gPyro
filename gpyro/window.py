@@ -94,6 +94,13 @@ class MainWindow(Gtk.ApplicationWindow):
         else:
             self.open_compilation(path)
 
+    def open_from_desktop(self, path):
+        """Anything but a compilation or an image, or any file while a burn
+        runs, leaves the window as it is."""
+        known = is_image(path) or path.endswith(SUFFIX)
+        if known and self.lookup_action("open").get_enabled():
+            self.open_file(path)
+
     def open_dropped(self, paths):
         """Dropped on an empty compilation: one compilation or image is opened."""
         only = paths[0] if len(paths) == 1 else ""

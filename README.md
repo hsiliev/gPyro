@@ -50,6 +50,7 @@ at the disc and, if it can take the job, proposes the settings; if it cannot, it
 says why. The speeds `pyro` reports for the disc are a row of buttons, each with
 about how long writing takes; the slowest is chosen unless you pick another.
 gPyro always reads the disc back; the verification can be cancelled.
+The installed package makes `.gpyro` files open with gPyro, under its icon.
 While it burns you see a disc: yellow as far as it is written, green as far as it
 is verified, red where sectors are bad. "Done" takes you back when it has ended.
 The kernel does not tell whether a drive writes Blu-ray or DVD+R

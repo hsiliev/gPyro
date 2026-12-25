@@ -49,12 +49,17 @@ class BurnPage(Gtk.Box):
         what = (f"Image: {source['image']}" if "image" in source
                 else source["volume"])
         self._what = f"{what}, {GLib.format_size(self.size)}"
+        # What does not fit a short window scrolls; the buttons stay.
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.append(Gtk.ScrolledWindow(
+            child=body, vexpand=True,
+            hscrollbar_policy=Gtk.PolicyType.NEVER))
         self.status = Gtk.Label(xalign=0, wrap=True)
         self.status.add_css_class("title-2")
-        self.append(self.status)
+        body.append(self.status)
         self.detail = Gtk.Label(xalign=0, wrap=True)
         self.detail.add_css_class("dim-label")
-        self.append(self.detail)
+        body.append(self.detail)
 
         # One column of names, across the two grids.
         self._names = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
@@ -63,10 +68,10 @@ class BurnPage(Gtk.Box):
         self.options.append(self._drive_choice())
         self.settings = self._settings()
         self.options.append(self.settings)
-        self.append(self.options)
+        body.append(self.options)
 
         self.progress = self._progress()
-        self.append(self.progress)
+        body.append(self.progress)
         self.append(self._bottom())
         self._read_drives()
 
@@ -92,8 +97,7 @@ class BurnPage(Gtk.Box):
 
     def _bottom(self):
         """What pyro said, folded away, beside the button that matters now."""
-        line = self._line = Gtk.Box(spacing=8, vexpand=True,
-                                    valign=Gtk.Align.END)
+        line = Gtk.Box(spacing=8)
         self.log = Gtk.TextView(editable=False, cursor_visible=False,
                                 wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.details = Gtk.Expander(label="Details", hexpand=True,
@@ -245,8 +249,6 @@ class BurnPage(Gtk.Box):
         self.options.set_visible(not shown)
         self.done.set_visible(False)
         self.start.set_visible(not shown)
-        # The room to spare is the disc's, or else keeps the buttons below.
-        self._line.set_vexpand(not shown)
 
     def back_to_settings(self):
         """Leave the disc of a burn that has ended; False if not on it."""

@@ -863,6 +863,16 @@ class WindowTest(unittest.TestCase):
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
 
+    def test_the_burn_screen_fits_a_short_window(self):
+        def needs():
+            return self.window.measure(Gtk.Orientation.VERTICAL, -1)[0]
+
+        page = self.finished_burn()
+        self.assertLess(needs(), 360)  # the disc and figures scroll
+        page.back_to_settings()
+        wait_until(page.start.get_sensitive)
+        self.assertLess(needs(), 360)
+
     def test_done_after_an_image_returns_to_an_empty_compilation(self):
         page = self.finished_burn()
         self.assertEqual((page.status.get_label(), page.done.get_label()),

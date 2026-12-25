@@ -6,3 +6,4 @@ Exec=gpyro
 Terminal=false
 Icon=io.github.hsiliev.gPyro
 Categories=GTK;AudioVideo;DiscBurning;
+MimeType=x-content/blank-cd;x-content/blank-dvd;x-content/blank-bd;

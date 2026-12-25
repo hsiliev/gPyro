@@ -27,6 +27,8 @@ from gpyro.window import MainWindow  # noqa: E402
 FAKE = r"""#!/bin/sh
 case "$*" in
 --version) cat "$0.version" 2>/dev/null || echo 'pyro 0.0.3';;
+# How many sectors an image takes; without the file, a pyro that cannot say.
+iso*) echo "$*" > "$0.iso"; cat "$0.sectors" 2>/dev/null || exit 2;;
 drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
 *info) echo 'FAKE BURNER 1'
    cat "$0.disc.${2##*/}" 2>/dev/null || cat "$0.disc" 2>/dev/null ||
@@ -860,8 +862,53 @@ class WindowTest(unittest.TestCase):
                          (GLib.format_size(1), f"of {size} read back"))
         self.assertEqual(self.facts(page)[2], ("0", "bad places"))
         self.assertEqual(page.status.get_label(), "Verifying")
+        # pyro does not lock the tray to read the disc back.
+        self.assertIn("Do not open the tray.", page.detail.get_label())
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
+
+    def test_the_file_system_counts_against_the_disc_in_the_drive(self):
+        # 2 bytes of files, but an image of 2 MiB; the disc has 1 MiB.
+        self.file("pyro.sectors", "1024 sectors\n")
+        self.file("pyro.disc", "CD-R, blank, 1 MiB free\n")
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt", "ab")])
+        wait_until(editor.burn.get_sensitive)
+        editor.burn.emit("clicked")
+        page = self.window.page
+        wait_until(page.verdict.get_visible)
+        self.assertEqual(page.verdict.get_label(),
+                         "It does not fit: 2 MiB are needed and the CD-R has "
+                         "1 MiB free.")
+        self.assertFalse(page.start.get_sensitive())
+
+    def test_another_disc_format_is_measured_again(self):
+        self.file("pyro.sectors", "100 sectors\n")
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt", "ab")])
+        wait_until(editor.burn.get_sensitive)
+        editor.burn.emit("clicked")
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        with open(self.path("pyro.iso")) as asked:
+            self.assertIn("--udf-version 1.02 ", asked.read())
+        self.file("pyro.sectors", "9000000 sectors\n")
+        page.format.set_selected(0)  # no UDF
+        wait_until(page.verdict.get_visible)
+        self.assertIn("It does not fit", page.verdict.get_label())
+        with open(self.path("pyro.iso")) as asked:
+            self.assertNotIn("--udf", asked.read())
+
+    def test_the_bar_counts_the_file_system_too(self):
+        # A CD holds 360000 sectors; the image is one more than that.
+        self.file("pyro.sectors", "360001 sectors\n")
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt", "ab")])
+        wait_until(lambda: editor.fit.stops[1].get_active())  # DVD
+        self.assertIn("2 bytes. Fits on a DVD", editor.total.get_label())
+        editor.fit.stops[0].emit("clicked")  # keep the CD
+        wait_until(lambda: not editor.burn.get_sensitive())
+        self.assertIn("too big for a CD", editor.total.get_label())
 
     def test_the_burn_screen_fits_a_short_window(self):
         def needs():
@@ -959,6 +1006,7 @@ class WindowTest(unittest.TestCase):
                 [(GLib.format_size(420_000),
                   f"of {GLib.format_size(1_000_000)} written"), ("97%", "buffer")])
             self.assertEqual(page.status.get_label(), "Writing at 1x")
+            self.assertIn("The tray is locked.", page.detail.get_label())
             page.cancel.emit("clicked")
             wait_until(lambda: not page.busy)
         self.assertEqual(burnt.verified, 0)

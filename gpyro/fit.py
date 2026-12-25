@@ -32,18 +32,19 @@ class Fit(Gtk.Box):
         self._kept = None if self._kept == number else number
         self._on_change()
 
-    def show_files(self, items):
-        """items: [(bytes or None while counted, colour number)].
+    def show_files(self, items, extra=0):
+        """items: [(bytes or None while counted, colour number)]; extra: the
+        bytes of the file system around them.
 
         Returns True when there is something and it fits.
         """
         counted = [size for size, _ in items if size is not None]
         self.gauge.fill([item for item in items if item[0] is not None])
         total = sum(counted)
-        kind, capacity = self._mark(total)
+        kind, capacity = self._mark(total + extra)
         ready = len(counted) == len(items)
-        self._say(items, total if ready else None, kind, capacity)
-        return bool(items) and ready and total <= capacity
+        self._say(items, total if ready else None, kind, capacity - extra)
+        return bool(items) and ready and total + extra <= capacity
 
     def _mark(self, total):
         """Mark the disc planned for under the bar; returns (name, bytes)."""
@@ -63,7 +64,7 @@ class Fit(Gtk.Box):
             text += (f"{GLib.format_size(total)}. "
                      f"{_verdict(name, capacity - total, items)}")
         self.total.set_label(text)
-        over = total is not None and total > capacity
+        over = total is not None and total > capacity  # less the file system
         (self.total.add_css_class if over else self.total.remove_css_class)("error")
 
 

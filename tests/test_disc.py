@@ -126,5 +126,12 @@ class TimeLeftTest(unittest.TestCase):
             self.assertEqual(disc.left(seconds, done, total), said, (seconds, done))
 
 
+class PlannedFormatTest(unittest.TestCase):
+    def test_the_format_of_the_disc_planned_for(self):
+        for total, udf in ((1, None), (10 ** 9, "1.02"), (8 * 10 ** 9, "1.02"),
+                           (10 ** 10, "2.50"), (10 ** 11, "2.50")):
+            self.assertEqual(disc.planned_udf(total), udf, total)
+
+
 if __name__ == "__main__":
     unittest.main()

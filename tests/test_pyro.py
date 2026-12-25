@@ -165,6 +165,21 @@ class VersionTest(unittest.TestCase):
 class RealPyroTest(unittest.TestCase):
     """Builds an image file, so no drive is touched."""
 
+    def test_the_size_pyro_tells_is_that_of_the_image(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(f"{folder}/a", "w") as file:
+                file.write("a" * 5000)
+            tool, told = pyro.find_program(), []
+            pyro.image_size(tool, [f"{folder}/a=/a"], "1.02", told.append)
+            context = GLib.MainContext.default()
+            while not told:
+                context.iteration(True)
+            if told == [None]:
+                self.skipTest("this pyro cannot say how large an image is")
+            subprocess.run([tool, "iso", "-o", f"{folder}/x.iso", "--udf",
+                            f"{folder}/a=/a"], check=True)
+            self.assertEqual(told, [os.path.getsize(f"{folder}/x.iso")])
+
     def test_pyro_places_the_files_as_the_compilation_says(self):
         with tempfile.TemporaryDirectory() as folder:
             os.makedirs(f"{folder}/a=b")

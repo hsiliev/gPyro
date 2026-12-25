@@ -39,6 +39,7 @@ class BurnPage(Gtk.Box):
         self._found = None  # the disc in the chosen drive
         self._simulated = False
         self._looks = 0  # Only the answer to the latest look counts.
+        self._checks = 0  # And only the latest measuring of the image.
         self._picked = False  # A format chosen by hand is left alone.
         self._written = False  # True once only the verification is left.
         self._total = 0  # sectors this burn writes, as pyro counts them
@@ -181,6 +182,7 @@ class BurnPage(Gtk.Box):
     def _on_format(self, *_):
         if not self._suggesting:
             self._picked = True
+            self._check_room()
         self._advise()
 
     def _propose(self, found):
@@ -297,16 +299,43 @@ class BurnPage(Gtk.Box):
         found = self._found = disc.parse(text)
         free = GLib.format_size(found.free_mib << 20) if found else ""
         self.disc.set_label(disc.describe(found, free) if found else text)
-        reason = disc.problem(found, size=self.size, image="image" in self.source,
-                              cannot=disc.cannot_write(_read(DRIVE_TABLE), device))
+        reason = self._problem(device, self.size)
         if reason:
             self._say_verdict(reason)
             return
-        self._headline("Ready to burn",
-                       f"{self._what}. It is verified after writing.")
         self._propose(found)
         self.settings.set_visible(True)
-        self.start.set_sensitive(True)
+        self._check_room()
+
+    def _problem(self, device, size):
+        return disc.problem(
+            self._found, size=size, image="image" in self.source,
+            cannot=disc.cannot_write(_read(DRIVE_TABLE), device))
+
+    def _check_room(self):
+        """Offer to burn if the image, file system and all, fits the disc."""
+        self._checks += 1
+        check, look, device = self._checks, self._looks, self._device()
+
+        def measured(size):
+            if (check, look) != (self._checks, self._looks) or self.busy:
+                return
+            # An older pyro cannot say: the files alone have to do.
+            reason = self._problem(device, size or self.size)
+            self._say_verdict(reason or "")
+            self.start.set_sensitive(not reason)
+            self._headline("Cannot burn yet" if reason else "Ready to burn",
+                           f"{self._what}." if reason else
+                           f"{self._what}. It is verified after writing.")
+
+        if not self._found:
+            return
+        self.start.set_sensitive(False)
+        if "files" in self.source:
+            pyro.image_size(self.program, self.source["files"], self._udf(),
+                            measured)
+        else:
+            measured(self.size)
 
     def _on_start(self):
         """Burn, once the disc is not mounted."""
@@ -356,7 +385,7 @@ class BurnPage(Gtk.Box):
         self._headline("Preparing…", self._running())
 
     def _running(self):
-        return f"{self._what}. Do not open the tray."
+        return f"{self._what}. The tray is locked."
 
     def _begin(self):
         """A blank drawing and no figures, for a burn about to start."""
@@ -439,7 +468,8 @@ class BurnPage(Gtk.Box):
             self._since = GLib.get_monotonic_time()
             self._figures(0, "read back", "–", self._bad_places())
             self._headline("Verifying",
-                           "Comparing it with what was sent.")
+                           "Comparing it with what was sent. "
+                           "Do not open the tray.")
 
     def _ask(self, warning):
         job = self.job

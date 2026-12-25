@@ -5,7 +5,7 @@ import threading
 
 from gi.repository import Gio, GLib, Gtk
 
-from gpyro import dialogs, fit, grid, hint, tree
+from gpyro import dialogs, disc, fit, grid, hint, pyro, tree
 from gpyro.compilation import SUFFIX, Compilation, CompilationError, size_of
 
 
@@ -20,6 +20,8 @@ class EditorPage(Gtk.Box):
         self.dirty = False
         self._sizes = {}  # path -> bytes, filled in by threads
         self._waiting = {}  # path -> nodes whose size is being counted
+        self._measured_for = None  # what pyro was last asked the size of
+        self._extra = 0  # bytes of the file system around those files
         self._colours = 0  # given out so far
 
         tools = Gtk.Box(spacing=8)
@@ -241,5 +243,28 @@ class EditorPage(Gtk.Box):
 
     def _show_total(self):
         items = [(self._sizes.get(node.path), node.colour) for node in self.top]
-        self.burn.set_sensitive(self.fit.show_files(items))
+        self.burn.set_sensitive(self.fit.show_files(items, self._extra))
         self.hint.set_visible(not items)
+        self._measure_image([size for size, _ in items])
+
+    def _measure_image(self, sizes):
+        """Ask pyro what the file system adds, once the files are counted."""
+        if None in sizes:
+            return
+        try:
+            files = self.compilation.arguments() if sizes else []
+        except CompilationError:
+            return  # said when "Burn" is clicked
+        total = sum(sizes)
+        asked = (tuple(files), disc.planned_udf(total))
+        if asked == self._measured_for:
+            return
+        self._measured_for, self._extra = asked, 0
+
+        def measured(size):
+            if asked == self._measured_for and size:
+                self._extra = max(size - total, 0)
+                self._show_total()
+
+        if files:
+            pyro.image_size(self.window.program, files, asked[1], measured)

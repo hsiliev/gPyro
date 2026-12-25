@@ -128,6 +128,12 @@ def best_udf(disc):
     return _family(disc)[0]
 
 
+def planned_udf(total):
+    """The UDF version of the smallest disc for `total` bytes, or None."""
+    kind = LADDER[smallest(total)][0].split()[0]
+    return best_udf(Disc("BD-R" if kind == "BD" else kind, "", 0, False))
+
+
 def writable(disc):
     """Whether something can still be written to it."""
     return (disc is not None and disc.kind in OVERWRITABLE | SEQUENTIAL

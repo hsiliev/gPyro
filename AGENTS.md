@@ -150,8 +150,13 @@ is unknown.
 The order is: drive (preselected only when there is one), then the disc is read with
 `pyro info`, then `disc.problem` either says why it cannot take the job or the settings are
 shown, proposed to fit the disc. `disc.py` mirrors `check_disc` and the size check of
-libpyro's `burn.rs`: change them together. The size is of the files alone, so `pyro` may still
-refuse a nearly full disc.
+libpyro's `burn.rs`: change them together.
+
+The editor and the burn page compare the size of the image, not of the files:
+`pyro iso --size` says it, without reading the files, for the disc format in question
+(`pyro.image_size`). A `pyro` without that option leaves the size of the files. The check is
+a courtesy: `pyro burn` itself refuses, before writing anything, what does not fit, and the
+files or the disc may differ from what was measured.
 
 `pyro` does not report what a drive can write. `/proc/sys/dev/cdrom/info` covers CD-R, CD-RW,
 DVD-R and DVD-RAM only; for the rest `pyro` fails at the burn.

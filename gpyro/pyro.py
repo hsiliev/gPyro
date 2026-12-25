@@ -131,24 +131,42 @@ def list_drives(program):
     return drives
 
 
-def disc_info(program, device, on_done):
-    """Ask what is in the drive; calls on_done(text) from the main loop."""
+def _ask(program, args, on_done):
+    """Run pyro; calls on_done(succeeded, output, errors) from the main loop,
+    or at once if it cannot be run."""
     def finished(process, result):
         _, out, err = process.communicate_utf8_finish(result)
-        if process.get_successful():
-            # The first line names the drive, which the user has chosen.
-            on_done("\n".join(out.strip().splitlines()[1:]))
-        else:
-            on_done(err.strip().removeprefix("pyro: "))
+        on_done(process.get_successful(), out, err)
 
     try:
         process = Gio.Subprocess.new(
-            [program, "-d", device, "info"],
+            [program, *args],
             Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
     except GLib.Error as error:
-        on_done(error.message)
+        on_done(False, "", error.message)
         return
     process.communicate_utf8_async(None, None, finished)
+
+
+def disc_info(program, device, on_done):
+    """Ask what is in the drive; calls on_done(text) from the main loop."""
+    def answered(succeeded, out, err):
+        # The first line names the drive, which the user has chosen.
+        on_done("\n".join(out.strip().splitlines()[1:]) if succeeded
+                else err.strip().removeprefix("pyro: "))
+
+    _ask(program, ["-d", device, "info"], answered)
+
+
+def image_size(program, files, udf, on_done):
+    """Ask how large an image of the files would be, file system and all;
+    calls on_done(bytes), or on_done(None) if pyro cannot say."""
+    def answered(succeeded, out, _err):
+        match = re.fullmatch(r"(\d+) sectors", out.strip())
+        on_done(int(match[1]) * 2048 if succeeded and match else None)
+
+    udf = ["--udf-version", udf] if udf else []
+    _ask(program, ["iso", "--size", *udf, *files], answered)
 
 
 def burn_args(device, *, image=None, files=(), volume=None, udf=None,

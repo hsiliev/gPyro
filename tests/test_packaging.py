@@ -25,6 +25,7 @@ class PackageTest(unittest.TestCase):
             depends = next(line for line in control if line.startswith("Depends:"))
         needed = ".".join(map(str, pyro.NEEDED))
         self.assertIn(f"pyro (>= {needed})", depends)
+        self.assertIn("python3-gi-cairo", depends)  # the disc is drawn with it
 
 
 class ReleaseNotesTest(unittest.TestCase):

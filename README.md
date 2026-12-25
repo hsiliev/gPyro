@@ -37,8 +37,7 @@ a folder to go into it). The bar below fills with one colour for each thing you
 added, moving from disc to disc: CD, DVD, DVD DL, BD, BD DL, BD XL. The smallest that
 holds the files is marked; click one to keep it. Drag files over an empty disc and the
 drive opens its tray. Name the disc, then burn or save the compilation. On the burn
-screen the disc format is chosen to suit the disc; you can change it, and you
-follow the writing, the drive's buffer and the verification.
+screen the disc format is chosen to suit the disc; you can change it.
 
 The arrow button in the header bar saves the compilation (Ctrl+S). The menu has
 **New** (Ctrl+N) and **Open…** (Ctrl+O), which opens a saved
@@ -51,6 +50,8 @@ at the disc and, if it can take the job, proposes the settings; if it cannot, it
 says why. The speeds `pyro` reports for the disc are a row of buttons, each with
 about how long writing takes; the slowest is chosen unless you pick another.
 gPyro always reads the disc back; the verification can be cancelled.
+While it burns you see a disc: yellow as far as it is written, green as far as it
+is verified, red where sectors are bad. "Done" takes you back when it has ended.
 The kernel does not tell whether a drive writes Blu-ray or DVD+R
 discs, so for those `pyro` reports it when the burn starts.
 

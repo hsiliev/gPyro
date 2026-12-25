@@ -121,7 +121,19 @@ class MainWindow(Gtk.ApplicationWindow):
             self.lookup_action(name).set_enabled(not busy)
 
     def go_back(self):
-        """Leave the burn page."""
+        """Back from a burn to its settings, and from those to the compilation."""
+        if len(self.pages) > 1 and not self.page.back_to_settings():
+            self._leave()
+
+    def finished(self, image):
+        """Done with a burn: to the compilation, or after an image, which has
+        none, to an empty one. A compilation that is not saved is kept."""
+        self._leave()
+        if image and not self.pages[0].dirty:
+            self._replace(EditorPage(self))
+
+    def _leave(self):
+        """Take the burn page away."""
         if len(self.pages) > 1:
             page = self.pages.pop()
             self.stack.set_visible_child(self.page)
@@ -138,7 +150,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _to_compilation(self):
         while len(self.pages) > 1:
-            self.go_back()
+            self._leave()
 
     def _replace(self, editor):
         """Put another compilation in place of the one there is."""

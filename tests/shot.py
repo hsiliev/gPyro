@@ -41,8 +41,9 @@ case "$*" in
 drives) echo '/dev/sr0  ATAPI iHBS112 2';;
 *info) echo 'ATAPI iHBS112 2'; echo 'DVD+R, blank, 4482 MiB free'
    echo 'Write speeds: 3324, 5540, 11080, 16620, 22160 kB/s';;
-*) printf '\\rwriting  42%%  buffer  97%%' >&2; sleep 4
-   printf '\\nclosing...\\nVerifying...\\n\\rverifying  63%%' >&2; sleep 4
+*) printf '\\rwriting  42%%  buffer  97%%  sector 970000/2300000' >&2; sleep 4
+   printf '\\nclosing...\\nVerifying...\\n' >&2
+   printf '\\nbad sectors 420000 16\\n\\rverifying  63%%  sector 1450000/2300000' >&2; sleep 4
    printf '\\nVerified: the disc holds what was sent.\\n' >&2;;
 esac
 """
@@ -56,7 +57,7 @@ def burning(window, out):
     window.page.start.emit("clicked")
     yield
     snap(window, f"{out}/writing.png")
-    while window.page.bars.verify.get_fraction() == 0:
+    while window.page.spiral.burnt.verified == 0:
         yield
     snap(window, f"{out}/verifying.png")
     while window.page.busy:

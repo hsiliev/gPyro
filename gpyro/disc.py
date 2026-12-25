@@ -149,6 +149,14 @@ def describe(disc, free):
     return f"{disc.kind} with files on it, {free} free"
 
 
+def left(seconds, done, total):
+    """How long the rest takes if it goes on as `done` of `total` did."""
+    if done * 50 < total or not seconds:
+        return "–"  # too early to tell
+    rest = seconds * (total - done) / done
+    return "under 1 min" if rest < 60 else f"{math.ceil(rest / 60)} min"
+
+
 def speed_choices(disc, size):
     """[(kB/s, "4x", "11 min")] for writing `size` bytes, the slowest first."""
     single = _family(disc)[1]

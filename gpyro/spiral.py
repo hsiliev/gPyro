@@ -1,0 +1,114 @@
+"""The disc of a burn: a spiral track, coloured as far as the laser has got.
+
+How far a sector is from the hub is real: a disc is written from the hub
+outwards. The turns are far fewer than a disc has, and the angle is made up.
+"""
+
+import math
+from dataclasses import dataclass, field
+
+from gi.repository import Gtk
+
+# Of half the drawing's width: where the first and the last sector lie.
+INNER, OUTER = 0.34, 0.95
+TURNS = 18
+STEPS = 2400  # points of a line along the whole track
+SMALLEST = 0.004  # of the track: a bad spot is drawn at least this long
+BLANK, TRACK, INK = "#d9d8e1", "#c3c2ce", "#2a2438"
+YELLOW, GREEN, RED = "#ffd23f", "#35a35a", "#e0303f"
+
+
+@dataclass
+class Burnt:
+    """A burn so far, in sectors."""
+    capacity: int = 1  # of the disc
+    start: int = 0  # where this burn began
+    written: int = 0  # from the start
+    verified: int = 0  # from the start
+    bad: list = field(default_factory=list)  # (first sector, count)
+    head: int = None  # the sector at the laser; None when it is at rest
+
+
+def rgb(colour):
+    return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def radius(share):
+    """How far out the sector at `share` of the disc's sectors lies."""
+    share = min(max(share, 0), 1)
+    return math.sqrt(INNER ** 2 + share * (OUTER ** 2 - INNER ** 2))
+
+
+def along(share):
+    """How far along the drawn track that sector is, 0 to 1."""
+    return (radius(share) - INNER) / (OUTER - INNER)
+
+
+def point(t, size):
+    """Where on a drawing `size` wide the track is at `t`."""
+    out = (INNER + (OUTER - INNER) * t) * size / 2
+    angle = t * TURNS * 2 * math.pi - math.pi / 2
+    return size / 2 + out * math.cos(angle), size / 2 + out * math.sin(angle)
+
+
+def _colour(context, colour):
+    context.set_source_rgb(*(part / 255 for part in rgb(colour)))
+
+
+def _track(context, size, first, last, colour, width):
+    """Draw the track from `first` to `last`, both 0 to 1."""
+    steps = max(2, math.ceil((last - first) * STEPS))
+    context.move_to(*point(first, size))
+    for step in range(1, steps + 1):
+        context.line_to(*point(first + (last - first) * step / steps, size))
+    _colour(context, colour)
+    context.set_line_width(width)
+    context.stroke()
+
+
+def _circle(context, x, y, r, fill=None, line=3):
+    context.new_sub_path()
+    context.arc(x, y, r, 0, 2 * math.pi)
+    if fill:
+        _colour(context, fill)
+        context.fill_preserve()
+    _colour(context, INK)
+    context.set_line_width(line)
+    context.stroke()
+
+
+def draw(context, size, burnt):
+    """Draw the disc of `burnt` in a square `size` wide, with cairo."""
+    half = size / 2
+    gap = (OUTER - INNER) * half / TURNS
+    _colour(context, BLANK)
+    context.arc(half, half, 0.98 * half, 0, 2 * math.pi)
+    context.new_sub_path()
+    context.arc_negative(half, half, (INNER - 0.03) * half, 2 * math.pi, 0)
+    context.fill()
+
+    def along_disc(sector):
+        return along(sector / burnt.capacity)
+
+    _track(context, size, 0, 1, TRACK, gap * 0.75)
+    for done, colour in ((burnt.written, YELLOW), (burnt.verified, GREEN)):
+        if done:
+            _track(context, size, along_disc(burnt.start),
+                   along_disc(burnt.start + done), colour, gap * 0.82)
+    for first, count in burnt.bad:
+        begin = along_disc(first)
+        end = max(along_disc(first + count), begin + SMALLEST)
+        _track(context, size, begin, end, RED, gap * 1.2)
+    if burnt.head is not None:
+        _circle(context, *point(along_disc(burnt.head), size), 7, "#ffffff")
+    _circle(context, half, half, 0.98 * half)
+    _circle(context, half, half, 0.17 * half)
+
+
+class Spiral(Gtk.DrawingArea):
+    def __init__(self, size=280):
+        super().__init__(content_width=size, content_height=size,
+                         halign=Gtk.Align.CENTER)
+        self.burnt = Burnt()
+        self.set_draw_func(lambda _, context, width, height:
+                           draw(context, min(width, height), self.burnt))

@@ -68,8 +68,8 @@ a statement that spans several. Those have not been run.
 | `gpyro/fit.py` | Below the files: the bar, the discs under it, and whether the files fit |
 | `gpyro/gauge.py` | The bar, one colour of the icon for each item; the same colours mark the items in the list |
 | `gpyro/speeds.py` | The speeds as a row of buttons with the time each takes |
-| `gpyro/bars.py` | Progress of a burn: write and buffer side by side, verify below |
-| `gpyro/burn.py` | Drive, then proposed settings, progress of a burn |
+| `gpyro/spiral.py` | The disc of a burn, drawn with cairo: written, verified and bad sectors |
+| `gpyro/burn.py` | Drive, then proposed settings; in their place the progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
 | `gpyro/dialogs.py` | Questions and errors in Mint 27's layout (GTK 4's `AlertDialog` still has the old one); file dialogs and drops |
 | `gpyro/compilation.py` | The compilation model and `.gpyro` files |
@@ -110,8 +110,11 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 
 - `drives` prints `DEVICE  VENDOR MODEL FIRMWARE` to stdout; `-d DEV info`
   prints the drive on the first line, then the disc.
-- `burn` writes everything to stderr. Progress is `\rwriting NN%  buffer NN%`,
-  then `\rverifying NN%`. Neither ends its line.
+- `burn` writes everything to stderr. Progress is
+  `\rwriting NN%  buffer NN%  sector D/T`, then `\rverifying NN%  sector D/T`.
+  Neither ends its line. `bad sectors FIRST COUNT` is a line of its own, and
+  `Writing from sector N.` comes before a session that is added. Releases of 0.0.3
+  made before this say no sector: `burn.py` then guesses it from the percentage.
 - Before destroying data it asks `Type yes to continue:` and reads stdin. gPyro
   shows the lines before it in a dialog and answers only what the user chose.
   Do not replace this with `-y`.
@@ -160,6 +163,14 @@ can be cancelled (SIGINT), which leaves a written disc.
 
 The disc format belongs to this page, not to the compilation: CD gets ISO 9660 alone, DVD adds
 UDF 1.02, Blu-ray adds UDF 2.50. A choice made by hand is kept.
+
+After "Burn" the disc takes the place of the settings, and stays when the burn has
+ended: "Done" leaves for the compilation, or after an image for an empty one unless
+the compilation is not saved; Back returns to the settings. "No" to `pyro`'s question
+returns to the settings at once. The distance of a sector from the hub is drawn to
+scale by area, the turns and the angle are not.
+
+`python3-gi-cairo` is needed to draw it.
 
 ## Packaging
 

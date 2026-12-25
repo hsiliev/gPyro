@@ -17,9 +17,13 @@ from gi.repository import Gio, GLib
 
 NEEDED = (0, 0, 3)  # the first pyro that says how far verification has got
 QUESTION = "Type yes to continue:"
-# How far a burn has got, by the event it gives.
-PROGRESS = {"progress": re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%"),
-            "verifying": re.compile(r"verifying\s+(\d+)%")}
+# How far a burn has got, by the event it gives. An older pyro of the same
+# version does not say the sector: done and total are then None.
+SECTOR = r"(?:\s+sector (\d+)/(\d+))?"
+PROGRESS = {
+    "progress": re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%" + SECTOR),
+    "verifying": re.compile(r"verifying\s+(\d+)%" + SECTOR)}
+BAD = re.compile(r"bad sectors (\d+) (\d+)")
 # `target/release/pyro` of a libpyro checkout next to this one.
 CHECKOUT = Path(__file__).resolve().parents[2] / "libpyro/target/release/pyro"
 
@@ -38,9 +42,10 @@ def find_program():
 class Parser:
     """Turns what pyro prints during a job into events.
 
-    ("message", text), ("progress", percent, buffer), ("verifying", percent)
-    and ("question", text), where text holds the lines that lead up to the
-    question.
+    ("message", text), ("progress", percent, buffer, done, total),
+    ("verifying", percent, done, total), where done and total count sectors,
+    ("bad", first sector, count) and ("question", text), where text holds the
+    lines that lead up to the question.
     """
 
     def __init__(self):
@@ -70,6 +75,9 @@ class Parser:
             return None
         if event := _progress(line):
             return event
+        # Only a whole line: half of one would name the wrong sectors.
+        if match := BAD.fullmatch(line):
+            return ("bad", *map(int, match.groups()))
         self._context.append(line)
         return ("message", line)
 
@@ -78,7 +86,8 @@ def _progress(text):
     """The event of a progress line, or None."""
     for kind, pattern in PROGRESS.items():
         if match := pattern.fullmatch(text):
-            return (kind, *map(int, match.groups()))
+            return (kind, *(None if figure is None else int(figure)
+                            for figure in match.groups()))
     return None
 
 

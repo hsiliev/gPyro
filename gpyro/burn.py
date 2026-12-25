@@ -1,14 +1,21 @@
-"""The page that chooses a drive, burns and shows how it goes."""
+"""The page that chooses a drive, burns and shows how it goes.
+
+It has the settings, and in their place, from the start of a burn, the disc.
+"""
 
 import os
+import re
 
 from gi.repository import GLib, Gtk
 
-from gpyro import bars, dialogs, disc, mounts, pyro, speeds
+from gpyro import dialogs, disc, mounts, pyro, speeds, spiral
 
 # Where the kernel says what the drives can do.
 DRIVE_TABLE = "/proc/sys/dev/cdrom/info"
 CHOOSE = "Choose a drive…"
+SECTOR = 2048
+SECTORS_PER_MIB = (1 << 20) // SECTOR
+STARTS_AT = re.compile(r"Writing from sector (\d+)\.")
 
 # The disc formats offered: a name and the UDF version pyro adds for it.
 FORMATS = (("Standard (ISO 9660)", None), ("DVD (UDF 1.02)", "1.02"),
@@ -30,11 +37,13 @@ class BurnPage(Gtk.Box):
         self.job = None
         self._drives = []
         self._found = None  # the disc in the chosen drive
-        self._outcome = None  # (headline, detail) of the burn that has ended
         self._simulated = False
         self._looks = 0  # Only the answer to the latest look counts.
         self._picked = False  # A format chosen by hand is left alone.
         self._written = False  # True once only the verification is left.
+        self._total = 0  # sectors this burn writes, as pyro counts them
+        self._declined = False  # "No" to pyro's question
+        self._since = 0  # when the writing or the reading back began
         self._suggesting = False
 
         what = (f"Image: {source['image']}" if "image" in source
@@ -56,10 +65,30 @@ class BurnPage(Gtk.Box):
         self.options.append(self.settings)
         self.append(self.options)
 
-        self.bars = bars.Bars()
-        self.append(self.bars)
+        self.progress = self._progress()
+        self.append(self.progress)
         self.append(self._bottom())
         self._read_drives()
+
+    def _progress(self):
+        """What is shown of a burn: the disc and three figures."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
+                      visible=False)
+        self.spiral = spiral.Spiral()
+        box.append(self.spiral)
+        row = Gtk.Box(spacing=34, halign=Gtk.Align.CENTER)
+        self.facts = []
+        for _ in range(3):
+            column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            big, small = Gtk.Label(), Gtk.Label()
+            big.add_css_class("title-4")
+            small.add_css_class("dim-label")
+            column.append(big)
+            column.append(small)
+            self.facts.append((big, small))
+            row.append(column)
+        box.append(row)
+        return box
 
     def _bottom(self):
         """What pyro said, folded away, beside the button that matters now."""
@@ -80,6 +109,11 @@ class BurnPage(Gtk.Box):
         self.start.add_css_class("suggested-action")
         self.start.connect("clicked", lambda *_: self._on_start())
         line.append(self.start)
+        self.done = Gtk.Button(label="Done", visible=False, valign=Gtk.Align.END)
+        self.done.add_css_class("suggested-action")
+        self.done.connect("clicked", lambda *_: self.window.finished(
+            image="image" in self.source))
+        line.append(self.done)
         return line
 
     def _name(self, text):
@@ -204,11 +238,23 @@ class BurnPage(Gtk.Box):
         if problem:
             self.status.set_label(problem)
 
+    def _show_progress(self, shown):
+        """The disc of a burn in place of the settings, or the other way."""
+        self.progress.set_visible(shown)
+        self.options.set_visible(not shown)
+        self.done.set_visible(False)
+        self.start.set_visible(not shown)
+
+    def back_to_settings(self):
+        """Leave the disc of a burn that has ended; False if not on it."""
+        if not self.progress.get_visible() or self.busy:
+            return False
+        self._show_progress(False)
+        self._start_over()
+        return True
+
     def _start_over(self):
         """Forget how the last burn ended and look at the drive."""
-        self._outcome = None
-        self.bars.set_visible(False)
-        self.start.set_label("Burn")
         self.details.set_expanded(False)
         self._read_disc()
 
@@ -234,8 +280,7 @@ class BurnPage(Gtk.Box):
         pyro.disc_info(self.program, device, done)
 
     def _headline(self, headline, detail):
-        """How things stand; a burn that has ended keeps the last word."""
-        headline, detail = self._outcome or (headline, detail)
+        """How things stand."""
         self.status.set_label(headline)
         self.detail.set_label(detail)
 
@@ -297,41 +342,97 @@ class BurnPage(Gtk.Box):
         except pyro.PyroError as error:
             self.status.set_label(f"Cannot run pyro: {error}")
             return
-        self._written, self._outcome = False, None
+        self._written = False
         self._simulated = self.simulate.get_active()
         self.cancel.set_label("Cancel burn")
         self.details.set_expanded(False)
+        self._begin()
         self._set_running(True)
-        self.bars.start(verify=not self._simulated)
         self._headline("Preparing…", self._running())
 
     def _running(self):
         return f"{self._what}. Do not open the tray."
 
+    def _begin(self):
+        """A blank drawing and no figures, for a burn about to start."""
+        self._total, self._since = 0, GLib.get_monotonic_time()
+        self._declined = False
+        free = self._found.free_mib * SECTORS_PER_MIB
+        self.spiral.burnt = spiral.Burnt(capacity=free)
+        self._figures(0, "written", "–", ("100%", "buffer"))
+        self._show_progress(True)
+
+    def _figures(self, share, what, time, third):
+        """share of the files is written or read back."""
+        figures = ((GLib.format_size(int(self.size * share)),
+                    f"of {GLib.format_size(self.size)} {what}"),
+                   (time, "left"), third)
+        for (big, small), (value, name) in zip(self.facts, figures):
+            big.set_label(value)
+            small.set_label(name)
+        self.spiral.queue_draw()
+
+    def _bad_places(self):
+        count = len(self.spiral.burnt.bad)
+        return str(count), "bad place" if count == 1 else "bad places"
+
+    def _reached(self, done, total):
+        """(share done, time left) of the step that runs now."""
+        seconds = (GLib.get_monotonic_time() - self._since) / 1e6
+        return done / total, disc.left(seconds, done, total)
+
     def _on_event(self, event):
         kind, *values = event
         show = {"progress": self._on_writing, "verifying": self._on_verifying,
-                "message": self._on_message, "question": self._ask}[kind]
+                "bad": self._on_bad, "message": self._on_message,
+                "question": self._ask}[kind]
         show(*values)
 
-    def _on_writing(self, percent, buffer):
-        self._headline(f"Writing at {self.speeds.label}", self._running())
-        self.bars.writing(percent, buffer)
+    def _sectors(self, percent, done, total):
+        """(done, total) sectors; guessed from the files if pyro says none."""
+        if total is None:
+            total = max(self.size // SECTOR, 1)
+            done = total * percent // 100
+        return done, total
 
-    def _on_verifying(self, percent):
-        self.bars.verifying(percent)
+    def _on_writing(self, percent, buffer, done, total):
+        done, total = self._sectors(percent, done, total)
+        self._headline(f"Writing at {self.speeds.label}", self._running())
+        burnt = self.spiral.burnt
+        self._total = total
+        burnt.capacity = max(burnt.capacity, burnt.start + total)
+        burnt.written, burnt.head = done, burnt.start + done
+        share, time = self._reached(done, total)
+        self._figures(share, "written", time, (f"{buffer}%", "buffer"))
+
+    def _on_verifying(self, percent, done, total):
+        done, total = self._sectors(percent, done, total)
+        burnt = self.spiral.burnt
+        burnt.verified, burnt.head = done, burnt.start + done
+        share, time = self._reached(done, total)
+        self._figures(share, "read back", time, self._bad_places())
+
+    def _on_bad(self, first, count):
+        self.spiral.burnt.bad.append((first, count))
+        self._append(f"Bad sectors: {count} from sector {first}.")
+        self.spiral.queue_draw()
 
     def _on_message(self, text):
         self._append(text)
         self.detail.set_label(text)
+        if match := STARTS_AT.fullmatch(text):
+            self.spiral.burnt.start = int(match[1])
+            self.spiral.burnt.capacity += int(match[1])  # before the free part
         if text.startswith("closing"):
-            self.bars.written()
+            self.spiral.burnt.written = self._total
+            self.spiral.queue_draw()
         # What follows writing: a tray to push in, then the reading back.
         if text.startswith(("Verifying", "Push the tray")):
             self._written = True
             self.cancel.set_label("Cancel verification")
         if text.startswith("Verifying"):
-            self.bars.reading_back()
+            self._since = GLib.get_monotonic_time()
+            self._figures(0, "read back", "–", self._bad_places())
             self._headline("Verifying",
                            "Comparing it with what was sent.")
 
@@ -341,6 +442,7 @@ class BurnPage(Gtk.Box):
 
         def answered(yes):
             if self.job is job and job.asking:
+                self._declined = not yes
                 job.answer(yes)
 
         dialogs.confirm(self.window, "Write to the disc?", warning, "Burn",
@@ -349,17 +451,35 @@ class BurnPage(Gtk.Box):
     def _on_done(self, status, error):
         self.job = None
         self._set_running(False)
-        if status in (0, 3):
-            self.bars.done(status == 0 and not self._simulated)
-        self._outcome = self._result(status, error)
-        if status == 0:
-            self.start.set_label("Burn another copy")
-        else:
+        if self._declined:  # nothing was done, so there is nothing to show
+            self.back_to_settings()
+            return
+        if status != 0:
             self.details.set_expanded(True)
         if error:
             self._append(error)
-        self._headline("", "")
-        self._read_disc()
+        self._end(status)
+        self._headline(*self._result(status, error))
+
+    def _end(self, status):
+        """The drawing and the figures as the burn has left them."""
+        burnt = self.spiral.burnt
+        burnt.head = None
+        if status in (0, 3):
+            burnt.written = self._total
+        if status == 0 and not self._simulated:
+            burnt.verified = self._total
+        if status == 3:
+            burnt.verified = 0  # not to be taken for checked
+        if status == 0:
+            self._figures(1, "written" if self._simulated else "read back",
+                          "0 min", self._bad_places())
+        else:
+            self.facts[1][0].set_label("–")
+            for label, text in zip(self.facts[2], self._bad_places()):
+                label.set_label(text)
+        self.spiral.queue_draw()
+        self.done.set_visible(True)
 
     def _result(self, status, error):
         """The headline and the detail of a burn that has ended."""
@@ -380,8 +500,6 @@ class BurnPage(Gtk.Box):
         return f"Failed: {error}"
 
     def _set_running(self, running):
-        self.options.set_sensitive(not running)
-        self.start.set_visible(not running)
         self.cancel.set_visible(running)
         self.window.set_busy(running)
 

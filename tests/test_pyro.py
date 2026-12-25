@@ -63,7 +63,21 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(
             [e for i, e in enumerate(events) if e not in events[:i]],
             [("message", "Writing."), ("question", "Writing."),
-             ("progress", 40, 90), ("message", "closing...")])
+             ("progress", 40, 90, None, None), ("message", "closing...")])
+
+
+class SectorTest(unittest.TestCase):
+    def test_pyro_says_which_sector_it_has_reached(self):
+        parser = pyro.Parser()
+        self.assertEqual(
+            parser.feed("\rwriting  40%  buffer  90%  sector 1234/3000\n"
+                        "\rverifying  41%  sector 1240/3000"),
+            [("progress", 40, 90, 1234, 3000), ("verifying", 41, 1240, 3000)])
+
+    def test_bad_sectors_are_told_once_the_line_is_whole(self):
+        parser = pyro.Parser()
+        self.assertEqual(parser.feed("\nbad sectors 320 1"), [])
+        self.assertEqual(parser.feed("6\n"), [("bad", 320, 16)])
 
 
 class VerifyProgressTest(unittest.TestCase):
@@ -73,7 +87,7 @@ class VerifyProgressTest(unittest.TestCase):
         events += parser.feed("\rverifying 100%\nVerified.\n")
         self.assertEqual(
             [e for i, e in enumerate(events) if e not in events[:i]],
-            [("message", "Verifying..."), ("verifying", 40), ("verifying", 100),
+            [("message", "Verifying..."), ("verifying", 40, None, None), ("verifying", 100, None, None),
              ("message", "Verified.")])
 
 
@@ -82,7 +96,7 @@ class JobTest(unittest.TestCase):
         events, results = run(program(self, BURN))
         question = next(e for e in events if e[0] == "question")
         self.assertIn("will be lost", question[1])
-        self.assertIn(("progress", 100, 100), events)
+        self.assertIn(("progress", 100, 100, None, None), events)
         self.assertEqual(results, [(0, "")])
 
     def test_no_and_cancel_at_the_question(self):

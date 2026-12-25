@@ -35,14 +35,16 @@ drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
    printf 'Everything will be lost.\nType yes to continue: ' >&2
    read answer
    [ "$answer" = yes ] || { printf '\npyro: cancelled.\n' >&2; exit 1; }
-   printf '\rwriting  50%%  buffer  99%%' >&2
+   printf '\rwriting  50%%  buffer  99%%  sector 50/100' >&2
    sleep 0.2
    trap 'printf "\npyro: cancelled. An unfinished disc.\n" >&2; exit 1' INT
-   printf '\nclosing...\nVerifying...\n\rverifying  40%%' >&2
+   case "$*" in *--simulate*) exit 0;; esac
+   printf '\nclosing...\nVerifying...\n\rverifying  40%%  sector 40/100' >&2
    case "$(cat "$0.verify" 2>/dev/null)" in
    # Ends with the test's folder, should the test not cancel it.
    slow) while [ -e "$0" ]; do sleep 0.05; done;;
-   bad) printf '\nVERIFY FAILED. Different: [(3, 1)].\n' >&2; exit 1;;
+   bad) printf '\nbad sectors 16 16\nVERIFY FAILED. Different: [(16, 16)].\n' >&2
+      exit 1;;
    esac
    exit $(cat "$0.status" 2>/dev/null || echo 0);;
 esac
@@ -508,12 +510,12 @@ class WindowTest(unittest.TestCase):
             wait_until(lambda: not page.busy)
             self.assertIn(said, page.status.get_label())
             if status == 0:
-                self.assertEqual(page.bars.write.get_fraction(), 1)
+                self.assertEqual(page.spiral.burnt.written, 100)
             self.assertTrue(self.window.back.get_sensitive())
             log = page.log.get_buffer()
             self.assertIn("closing...", log.get_text(log.get_start_iter(),
                                                      log.get_end_iter(), False))
-            self.window.go_back()
+            page.done.emit("clicked")
             self.assertFalse(self.window.back.get_visible())  # nowhere to go back to
 
     def data_disc(self, disc):
@@ -702,13 +704,15 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(page.status.get_label(),
                          "Verification failed: the disc does not hold what was sent.")
 
-    def test_no_at_the_question_cancels(self):
+    def test_no_at_the_question_goes_back_to_the_settings(self):
         self.yes = False
         page = self.burn()
         wait_until(lambda: not page.busy)
-        self.assertEqual(page.status.get_label(), "Failed: cancelled.")
         self.assertEqual(self.icons, ["dialog-warning"])  # data can be lost
-
+        self.assertTrue(page.options.get_visible())
+        self.assertFalse(page.progress.get_visible() or page.done.get_visible())
+        wait_until(page.start.get_sensitive)
+        self.assertEqual(page.status.get_label(), "Ready to burn")
 
     def test_an_old_pyro_is_not_used(self):
         self.file("pyro.version", "pyro 0.0.2\n")
@@ -835,43 +839,85 @@ class WindowTest(unittest.TestCase):
         self.window.lookup_action("add-folders").activate(None)
         self.assertEqual(self.names(editor), ["folder"])
 
-    def bars(self, page):
-        return [(bar.get_text(), round(bar.get_fraction(), 2))
-                for bar in (page.bars.write, page.bars.buffer, page.bars.verify)]
+    def facts(self, page):
+        return [(big.get_label(), small.get_label()) for big, small in page.facts]
 
-    def test_writing_buffer_and_verification_each_have_a_bar(self):
+    def finished_burn(self):
+        page = self.burn()
+        wait_until(lambda: not page.busy)
+        return page
+
+    def test_while_burning_only_the_disc_and_its_figures_are_shown(self):
         self.file("pyro.verify", "slow")
         page = self.burn()
-        self.assertFalse(page.start.get_visible())
-        wait_until(lambda: page.bars.verify.get_fraction() > 0)
-        self.assertEqual(self.bars(page), [("Write: done", 1), ("Buffer", 0),
-                                           ("Verify: 40%", 0.4)])
+        wait_until(lambda: page.spiral.burnt.verified)
+        self.assertFalse(page.options.get_visible())  # the settings are gone
+        self.assertFalse(page.start.get_visible() or page.done.get_visible())
+        burnt = page.spiral.burnt
+        self.assertEqual((burnt.written, burnt.verified, burnt.head), (100, 40, 40))
+        size = GLib.format_size(3)
+        self.assertEqual(self.facts(page)[0],
+                         (GLib.format_size(1), f"of {size} read back"))
+        self.assertEqual(self.facts(page)[2], ("0", "bad places"))
         self.assertEqual(page.status.get_label(), "Verifying")
-        # The buffer is beside the writing, the verification below both.
-        where = [page.bars.query_child(bar)[:2] for bar in
-                 (page.bars.write, page.bars.buffer, page.bars.verify)]
-        self.assertEqual(where, [(0, 0), (1, 0), (0, 1)])
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
 
-    def test_a_finished_burn_offers_another_copy(self):
-        page = self.burn()
+    def test_done_after_an_image_returns_to_an_empty_compilation(self):
+        page = self.finished_burn()
+        self.assertEqual((page.status.get_label(), page.done.get_label()),
+                         ("Burned and verified", "Done"))
+        self.assertTrue(page.done.get_visible())
+        self.assertFalse(page.start.get_visible() or page.options.get_visible())
+        self.assertEqual(page.spiral.burnt.verified, 100)
+        self.assertIsNone(page.spiral.burnt.head)
+        self.assertEqual(self.facts(page)[1], ("0 min", "left"))
+        self.assertFalse(page.details.get_expanded())
+        old = self.window.page
+        page.done.emit("clicked")
+        self.assertIsNot(self.window.page, old)
+        self.assertEqual(len(self.window.pages), 1)
+        self.assertEqual(self.names(self.window.page), [])
+
+    def test_done_after_a_compilation_returns_to_it(self):
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt", "abc")])
+        wait_until(editor.burn.get_sensitive)
+        editor.burn.emit("clicked")
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        page.start.emit("clicked")
         wait_until(lambda: not page.busy)
+        page.done.emit("clicked")
+        self.assertIs(self.window.page, editor)
+
+    def test_done_keeps_a_compilation_that_is_not_saved(self):
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt")])
+        page = self.finished_burn()  # an image, over the compilation
+        page.done.emit("clicked")
+        self.assertIs(self.window.page, editor)
+
+    def test_back_after_a_burn_returns_to_the_settings(self):
+        page = self.finished_burn()
+        self.window.back.emit("clicked")
+        self.assertIs(self.window.page, page)
+        self.assertTrue(page.options.get_visible())
+        self.assertFalse(page.done.get_visible())
         wait_until(page.start.get_sensitive)
         self.assertEqual((page.status.get_label(), page.start.get_label()),
-                         ("Burned and verified", "Burn another copy"))
-        self.assertEqual(self.bars(page)[2], ("Verify: done", 1))
-        self.assertFalse(page.details.get_expanded())
-        page.refresh.emit("clicked")  # starting over
-        wait_until(page.start.get_sensitive)
-        self.assertEqual((page.status.get_label(), page.start.get_label(),
-                          page.bars.get_visible()), ("Ready to burn", "Burn", False))
+                         ("Ready to burn", "Burn"))
+        self.window.back.emit("clicked")
+        self.assertIsNot(self.window.page, page)
 
-    def test_a_failure_opens_the_details(self):
+    def test_bad_sectors_are_marked_and_counted(self):
         self.file("pyro.verify", "bad")
-        page = self.burn()
-        wait_until(lambda: not page.busy)
+        page = self.finished_burn()
+        self.assertEqual(page.spiral.burnt.bad, [(16, 16)])
+        self.assertEqual(self.facts(page)[2], ("1", "bad place"))
+        self.assertIn("Verification failed", page.status.get_label())
         self.assertTrue(page.details.get_expanded())
+        self.assertTrue(page.done.get_visible())
 
     def test_a_test_write_is_not_verified(self):
         self.file("pyro.disc", "CD-R, blank, 700 MiB free\n")
@@ -880,32 +926,49 @@ class WindowTest(unittest.TestCase):
         wait_until(page.start.get_sensitive)
         page.simulate.set_active(True)
         page.start.emit("clicked")
-        self.assertFalse(page.bars.verify.get_visible())
         wait_until(lambda: not page.busy)
         self.assertEqual(page.status.get_label(), "Test write finished")
+        self.assertEqual(page.spiral.burnt.verified, 0)
 
-    def test_while_writing_the_form_is_locked_and_the_bars_follow(self):
+    def test_the_figures_and_the_disc_follow_the_writing(self):
         # The fake waits for the answer, so the events can be given by hand.
-        self.window.show_burn(image=self.file("a.iso"))
+        self.window.show_burn(image=self.big("a.iso", 1_000_000))
         page = self.window.page
         wait_until(page.start.get_sensitive)
         with mock.patch.object(dialogs, "confirm"):
             page.start.emit("clicked")
             wait_until(lambda: page.job.asking)
-            self.assertFalse(page.options.get_sensitive())
-            page._on_event(("progress", 42, 97))
-            self.assertEqual(self.bars(page)[:2], [("Write: 42%", 0.42),
-                                                   ("Buffer: 97%", 0.97)])
+            page._on_event(("message", "Writing from sector 1000."))
+            page._on_event(("progress", 42, 97, 420, 1000))
+            burnt = page.spiral.burnt
+            self.assertEqual((burnt.start, burnt.written, burnt.head),
+                             (1000, 420, 1420))
+            self.assertEqual(burnt.capacity, 1000 + 4483 * 512)
+            self.assertEqual(
+                [self.facts(page)[i] for i in (0, 2)],
+                [(GLib.format_size(420_000),
+                  f"of {GLib.format_size(1_000_000)} written"), ("97%", "buffer")])
             self.assertEqual(page.status.get_label(), "Writing at 1x")
             page.cancel.emit("clicked")
             wait_until(lambda: not page.busy)
-        self.assertTrue(page.options.get_sensitive())
+        self.assertEqual(burnt.verified, 0)
+
+    def test_a_pyro_that_says_no_sector_still_fills_the_disc(self):
+        self.window.show_burn(image=self.big("a.iso", 2_048_000))
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        with mock.patch.object(dialogs, "confirm"):
+            page.start.emit("clicked")
+            wait_until(lambda: page.job.asking)
+            page._on_event(("progress", 40, 97, None, None))
+            self.assertEqual(page.spiral.burnt.written, 400)  # of 1000 sectors
+            page.cancel.emit("clicked")
+            wait_until(lambda: not page.busy)
 
     def test_what_could_not_be_verified_is_not_shown_as_verified(self):
         self.file("pyro.status", "3")
-        page = self.burn()
-        wait_until(lambda: not page.busy)
-        self.assertEqual(self.bars(page)[2], ("Verify: not done", 0))
+        page = self.finished_burn()
+        self.assertEqual(page.spiral.burnt.verified, 0)
 
     def test_the_header_adds_files_or_folders_to_the_compilation(self):
         buttons = self.window.add_buttons
@@ -948,6 +1011,8 @@ class WindowTest(unittest.TestCase):
         page.speeds.row.get_last_child().set_active(True)
         self.assertIn("Faster speeds", page.speeds.note.get_label())
         self.assertIn("--speed 5540 ", self.written_with(page))
+        wait_until(lambda: not page.busy)
+        self.window.go_back()  # to the settings
         wait_until(page.start.get_sensitive)
         self.assertEqual([chosen for _, _, chosen in self.speed_buttons(page)],
                          [True, False])

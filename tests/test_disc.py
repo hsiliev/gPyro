@@ -117,5 +117,14 @@ class LadderTest(unittest.TestCase):
         self.assertEqual(disc.along(10**12), 1)  # no further than the end
 
 
+class TimeLeftTest(unittest.TestCase):
+    def test_how_long_a_step_still_takes(self):
+        for seconds, done, total, said in (
+                (0, 0, 100, "–"), (1, 1, 100, "–"),  # too early to tell
+                (60, 25, 100, "3 min"), (90, 50, 100, "2 min"),
+                (30, 50, 100, "under 1 min"), (60, 100, 100, "under 1 min")):
+            self.assertEqual(disc.left(seconds, done, total), said, (seconds, done))
+
+
 if __name__ == "__main__":
     unittest.main()

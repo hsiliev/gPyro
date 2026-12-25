@@ -81,7 +81,11 @@ class DiscTest(unittest.TestCase):
                 ("DVD+R, blank, 9 MiB free", "Blank DVD+R, 9 MB free"),
                 ("CD-R, appendable, 9 MiB free", "CD-R with files on it, 9 MB free"),
                 ("CD-R, complete, 0 MiB free", "Closed CD-R"),
-                ("DVD+RW, complete, 9 MiB free", "DVD+RW with files on it, 9 MB free"),
+                ("DVD+RW, complete, 9 MiB free",
+                 "DVD+RW with files on it, which will be erased. It holds 9 MB"),
+                ("BD-RE, appendable, 9 MiB free",
+                 "BD-RE with files on it, which will be erased. It holds 9 MB"),
+                ("CD-RW, appendable, 9 MiB free", "CD-RW with files on it, 9 MB free"),
                 ("CD-R, in an unknown state, 0 MiB free", "CD-R in an unknown state")):
             self.assertEqual(disc.describe(disc.parse(info), "9 MB"), said)
 

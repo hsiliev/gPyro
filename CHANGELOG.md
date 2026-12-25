@@ -12,6 +12,7 @@ The first release of gPyro, a disc burning application for Linux Mint 22 or late
   bar, as a list, icons or compact tiles.
 - Shows the smallest disc that holds the files, from CD to BD XL, on one bar; a
   disc can be picked and kept.
+- Offers to unmount a mounted disc before writing it.
 - Burns a compilation or an `.iso` or `.img` image, proposing settings that fit
   the disc, at the slowest speed unless you pick another, and always verifies.
 - Saves and opens compilations (`.gpyro`).

@@ -40,23 +40,31 @@ class Fit(Gtk.Box):
         counted = [size for size, _ in items if size is not None]
         self.gauge.fill([item for item in items if item[0] is not None])
         total = sum(counted)
+        kind, capacity = self._mark(total)
+        ready = len(counted) == len(items)
+        self._say(items, total if ready else None, kind, capacity)
+        return bool(items) and ready and total <= capacity
+
+    def _mark(self, total):
+        """Mark the disc planned for under the bar; returns (name, bytes)."""
         number = disc.smallest(total) if self._kept is None else self._kept
         for each, stop in enumerate(self.stops):
             stop.set_active(each == number)
             stop.set_tooltip_text(KEPT if each == self._kept else FOLLOWS)
         kind, capacity = disc.LADDER[number]
-        over = total - capacity
-        count = f"{len(items)} {'item' if len(items) == 1 else 'items'}"
-        if len(counted) < len(items):
-            text = f"{count}, counting…"
+        return (kind if self._kept is None else f"{kind} (kept)"), capacity
+
+    def _say(self, items, total, name, capacity):
+        """The words under the discs; `total` is None while sizes are counted."""
+        text = f"{len(items)} {'item' if len(items) == 1 else 'items'}, "
+        if total is None:
+            text += "counting…"
         else:
-            name = kind if self._kept is None else f"{kind} (kept)"
-            text = (f"{count}, {GLib.format_size(total)}. "
-                    f"{_verdict(name, capacity - total, items)}")
+            text += (f"{GLib.format_size(total)}. "
+                     f"{_verdict(name, capacity - total, items)}")
         self.total.set_label(text)
-        (self.total.add_css_class if over > 0
-         else self.total.remove_css_class)("error")
-        return bool(items) and len(counted) == len(items) and over <= 0
+        over = total is not None and total > capacity
+        (self.total.add_css_class if over else self.total.remove_css_class)("error")
 
 
 def _stop(kind, size):

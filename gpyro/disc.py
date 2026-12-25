@@ -143,6 +143,9 @@ def describe(disc, free):
         return f"{disc.kind} in an unknown state"
     if disc.state == "complete" and disc.kind in SEQUENTIAL:
         return f"Closed {disc.kind}"
+    if disc.kind in OVERWRITABLE:
+        # A new burn starts at the beginning: all of it is there, and all goes.
+        return f"{disc.kind} with files on it, which will be erased. It holds {free}"
     return f"{disc.kind} with files on it, {free} free"
 
 

@@ -19,6 +19,13 @@ class MainWindow(Gtk.ApplicationWindow):
         save = Gio.SimpleAction.new("save", None)
         save.connect("activate", lambda *_: self.page.save())
         self.add_action(save)
+        for name, title, method in (
+                ("add-files", "Add files", "open_multiple"),
+                ("add-folders", "Add folders", "select_multiple_folders")):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate",
+                           lambda *_, t=title, m=method: self.page.choose(t, m))
+            self.add_action(action)
         files = Gio.Menu()
         for name, label, callback in (("new", "New", self.new_compilation),
                                       ("open", "Open…", self.open)):
@@ -38,6 +45,16 @@ class MainWindow(Gtk.ApplicationWindow):
         self.back = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
         self.back.connect("clicked", lambda *_: self.go_back())
         header.pack_start(self.back)
+        self._adding = Gtk.Box()
+        self._adding.add_css_class("linked")
+        self.add_buttons = [
+            Gtk.Button(icon_name=icon, action_name=action, tooltip_text=tooltip)
+            for icon, action, tooltip in (
+                ("document-new-symbolic", "win.add-files", "Add files"),
+                ("folder-new-symbolic", "win.add-folders", "Add folders"))]
+        for button in self.add_buttons:
+            self._adding.append(button)
+        header.pack_start(self._adding)
         self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
                                           menu_model=menu)
         header.pack_end(self.menu_button)
@@ -110,13 +127,15 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stack.set_visible_child(self.page)
             self.stack.remove(page)
             self.back.set_visible(False)
-            self._allow_save(True)
+            self._allow_editing(True)
             self.page.fit.read()  # The disc may have been changed.
 
-    def _allow_save(self, allowed):
-        """Only the compilation can be saved, not what is shown over it."""
-        self.lookup_action("save").set_enabled(allowed)
+    def _allow_editing(self, allowed):
+        """Only the compilation is added to and saved, not what is over it."""
+        for name in ("save", "add-files", "add-folders"):
+            self.lookup_action(name).set_enabled(allowed)
         self.save_button.set_visible(allowed)
+        self._adding.set_visible(allowed)
 
     def _to_compilation(self):
         while len(self.pages) > 1:
@@ -135,7 +154,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.set_visible_child(page)
         self.pages.append(page)
         self.back.set_visible(True)
-        self._allow_save(False)
+        self._allow_editing(False)
 
     def _unless_unsaved(self, proceed):
         if not self.pages[0].dirty:

@@ -4,7 +4,7 @@ import os
 
 from gi.repository import GLib, Gtk
 
-from gpyro import bars, dialogs, disc, pyro
+from gpyro import bars, dialogs, disc, pyro, speeds
 
 # Where the kernel says what the drives can do.
 DRIVE_TABLE = "/proc/sys/dev/cdrom/info"
@@ -34,7 +34,6 @@ class BurnPage(Gtk.Box):
         self._simulated = False
         self._looks = 0  # Only the answer to the latest look counts.
         self._picked = False  # A format chosen by hand is left alone.
-        self._speed = 0
         self._written = False  # True once only the verification is left.
         self._suggesting = False
 
@@ -115,9 +114,9 @@ class BurnPage(Gtk.Box):
         self.format = self.advice = None
         if "files" in self.source:
             self._add_format_choice(grid)
-        self.speed = Gtk.Label(xalign=0)
+        self.speeds = speeds.Speeds()
         grid.attach(self._name("Speed"), 0, 2, 1, 1)
-        grid.attach(self.speed, 1, 2, 1, 1)
+        grid.attach(self.speeds, 1, 2, 1, 1)
         self.simulate = Gtk.CheckButton(label="Test write with the laser off")
         self.keep_open = Gtk.CheckButton(label="Leave the disc open for more files")
         for row, check in enumerate((self.simulate, self.keep_open), 3):
@@ -147,8 +146,7 @@ class BurnPage(Gtk.Box):
 
     def _propose(self, found):
         """Fit the settings to the disc."""
-        self._speed = disc.slowest_speed(found)
-        self.speed.set_label(disc.speed_text(found))
+        self.speeds.offer(found, self.size)
         self.simulate.set_sensitive(disc.can_simulate(found))
         self.keep_open.set_sensitive(disc.can_keep_open(found))
         for check in (self.simulate, self.keep_open):
@@ -253,8 +251,8 @@ class BurnPage(Gtk.Box):
         if reason:
             self._say_verdict(reason)
             return
-        self._headline("Ready to burn", f"{self._what}. It is written at the "
-                                        "slowest speed, then verified.")
+        self._headline("Ready to burn",
+                       f"{self._what}. It is verified after writing.")
         self._propose(found)
         self.settings.set_visible(True)
         self.start.set_sensitive(True)
@@ -266,7 +264,7 @@ class BurnPage(Gtk.Box):
         args = pyro.burn_args(
             self._device(), simulate=self.simulate.get_active(),
             keep_open=self.keep_open.get_active(),
-            speed=self._speed, **source)
+            speed=self.speeds.speed, **source)
         self.log.get_buffer().set_text("")
         try:
             self.job = pyro.Job(self.program, args, self._on_event, self._on_done)
@@ -291,8 +289,7 @@ class BurnPage(Gtk.Box):
         show(*values)
 
     def _on_writing(self, percent, buffer):
-        self._headline(f"Writing at {self.speed.get_label().split(',')[0]}",
-                       self._running())
+        self._headline(f"Writing at {self.speeds.label}", self._running())
         self.bars.writing(percent, buffer)
 
     def _on_verifying(self, percent):

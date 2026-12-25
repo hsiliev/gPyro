@@ -388,7 +388,7 @@ class WindowTest(unittest.TestCase):
     def test_files_are_added_counted_and_removed(self):
         editor = self.editor()
         self.picked = [[Gio.File.new_for_path(self.file("a.txt"))]]
-        editor.activate_action("editor.add-files", None)
+        self.window.lookup_action("add-files").activate(None)
         wait_until(lambda: "counting" not in editor.total.get_label())
         self.assertIn("1 item, 3 bytes.", editor.total.get_label())
         editor.selection.select_item(0, True)
@@ -730,7 +730,7 @@ class WindowTest(unittest.TestCase):
         editor = self.editor()
         os.mkdir(self.path("folder"))
         self.picked = [[Gio.File.new_for_path(self.path("folder"))]]
-        editor.activate_action("editor.add-folders", None)
+        self.window.lookup_action("add-folders").activate(None)
         self.assertEqual(self.names(editor), ["folder"])
 
     def bars(self, page):
@@ -818,6 +818,57 @@ class WindowTest(unittest.TestCase):
         page = self.burn()
         wait_until(lambda: not page.busy)
         self.assertEqual(self.bars(page)[2], ("Verify: not done", 0))
+
+    def test_the_header_adds_files_or_folders_to_the_compilation(self):
+        buttons = self.window.add_buttons
+        self.assertEqual(
+            [(b.get_icon_name(), b.get_action_name()) for b in buttons],
+            [("document-new-symbolic", "win.add-files"),
+             ("folder-new-symbolic", "win.add-folders")])
+        box = buttons[0].get_parent()
+        actions = [self.window.lookup_action(n) for n in ("add-files", "add-folders")]
+        self.window.show_burn(image=self.file("a.iso"))
+        self.assertFalse(box.get_visible() or any(a.get_enabled() for a in actions))
+        self.window.go_back()
+        self.assertTrue(box.get_visible() and all(a.get_enabled() for a in actions))
+
+    def speed_buttons(self, page):
+        child, found = page.speeds.row.get_first_child(), []
+        while child:
+            lines = child.get_child()
+            found.append((lines.get_first_child().get_label(),
+                          lines.get_last_child().get_label(), child.get_active()))
+            child = child.get_next_sibling()
+        return found
+
+    def speed_page(self):
+        self.file("pyro.disc",
+                  "DVD+RW, blank, 4483 MiB free\nWrite speeds: 5540, 3324 kB/s\n")
+        self.window.show_burn(image=self.file("a.iso"))
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        return page
+
+    def test_the_speeds_are_a_row_of_buttons_with_the_slowest_chosen(self):
+        page = self.speed_page()
+        self.assertEqual(self.speed_buttons(page),
+                         [("2.4x", "1 min", True), ("4x", "1 min", False)])
+        self.assertEqual(page.speeds.note.get_label(), "Slowest, the safest choice.")
+
+    def test_a_faster_speed_chosen_is_written_and_not_remembered(self):
+        page = self.speed_page()
+        page.speeds.row.get_last_child().set_active(True)
+        self.assertIn("Faster speeds", page.speeds.note.get_label())
+        self.assertIn("--speed 5540 ", self.written_with(page))
+        wait_until(page.start.get_sensitive)
+        self.assertEqual([chosen for _, _, chosen in self.speed_buttons(page)],
+                         [True, False])
+
+    def test_a_drive_that_offers_no_speed_is_said(self):
+        page = self.image_page("CD-R, blank, 700 MiB free")
+        self.assertEqual(self.speed_buttons(page), [("1x", "1 min", True)])
+        self.assertIn("does not say", page.speeds.note.get_label())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -113,11 +113,6 @@ def best_udf(disc):
     return _family(disc)[0]
 
 
-def slowest_speed(disc):
-    """The slowest the drive offers, else 1x, which it rounds to one it has."""
-    return min(disc.speeds, default=_family(disc)[1])
-
-
 def writable(disc):
     """Whether something can still be written to it."""
     return (disc is not None and disc.kind in OVERWRITABLE | SEQUENTIAL
@@ -136,12 +131,15 @@ def describe(disc, free):
     return f"{disc.kind} with files on it, {free} free"
 
 
-def speed_text(disc):
-    """The speed that will be used, as a multiple of 1x."""
+def speed_choices(disc, size):
+    """[(kB/s, "4x", "11 min")] for writing `size` bytes, the slowest first."""
     single = _family(disc)[1]
-    if not single:
-        return "The slowest"
-    return f"{round(slowest_speed(disc) / single, 1):g}x, the slowest"
+    choices = {}
+    for speed in sorted(disc.speeds or [single]):
+        label = f"{round(speed / single, 1):g}x"
+        minutes = max(1, round(size / (speed * 1000) / 60))
+        choices.setdefault(label, (speed, label, f"{minutes} min"))
+    return list(choices.values())
 
 
 def can_simulate(disc):

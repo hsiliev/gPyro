@@ -62,6 +62,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; there are no saved preferences |
 | `gpyro/fit.py` | Below the files: the fill bar, whether they fit, and the disc size (read from the drive, else chosen by hand) |
 | `gpyro/gauge.py` | The fill bar, one colour of the icon for each item; the same colours mark the items in the list |
+| `gpyro/speeds.py` | The speeds as a row of buttons with the time each takes |
 | `gpyro/bars.py` | Progress of a burn: write and buffer side by side, verify below |
 | `gpyro/burn.py` | Drive, then proposed settings, progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
@@ -143,10 +144,10 @@ refuse a nearly full disc.
 `pyro` does not report what a drive can write. `/proc/sys/dev/cdrom/info` covers CD-R, CD-RW,
 DVD-R and DVD-RAM only; for the rest `pyro` fails at the burn.
 
-Settled by the owner: the write speed is always the slowest (`--speed`: the lowest of
-the `Write speeds:` line of `pyro info`, else 1x of the kind), and
-a real write is always verified (never `--no-verify`); neither is an option. Verification can
-be cancelled (SIGINT), which leaves a written disc.
+Settled by the owner: the write speed is preselected to the slowest whenever a disc is read
+and is never remembered; the user may pick a faster one of the `Write speeds:` of `pyro info`
+(1x of the kind if none). A real write is always verified (never `--no-verify`). Verification
+can be cancelled (SIGINT), which leaves a written disc.
 
 The disc format belongs to this page, not to the compilation: CD gets ISO 9660 alone, DVD adds
 UDF 1.02, Blu-ray adds UDF 2.50. A choice made by hand is kept.

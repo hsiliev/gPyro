@@ -22,7 +22,6 @@ class EditorPage(Gtk.Box):
         self._waiting = {}  # path -> nodes whose size is being counted
         self._colours = 0  # given out so far
 
-        self._add_actions()
         tools = Gtk.Box(spacing=8)
         self.volume = Gtk.Entry(text=self.compilation.volume, max_length=32,
                                 hexpand=True, tooltip_text="Disc name",
@@ -33,7 +32,6 @@ class EditorPage(Gtk.Box):
                                  tooltip_text="Removes what you added, not parts of it")
         self.remove.connect("clicked", lambda *_: self._remove())
         tools.append(self.remove)
-        tools.append(self._add_button())
         self.append(tools)
         views = self._views()
         self.fit = fit.Fit(window.program, self._show_total)
@@ -48,24 +46,6 @@ class EditorPage(Gtk.Box):
 
         self._add_nodes(self.compilation.entries)
         self.fit.read()
-
-    def _add_actions(self):
-        """What "Add…" offers."""
-        actions = Gio.SimpleActionGroup()
-        for name, title, method in (
-                ("add-files", "Add files", "open_multiple"),
-                ("add-folders", "Add folders", "select_multiple_folders")):
-            action = Gio.SimpleAction.new(name, None)
-            action.connect("activate",
-                           lambda *_, t=title, m=method: self._choose(t, m))
-            actions.add_action(action)
-        self.insert_action_group("editor", actions)
-
-    def _add_button(self):
-        menu = Gio.Menu()
-        menu.append("Files…", "editor.add-files")
-        menu.append("Folders…", "editor.add-folders")
-        return Gtk.MenuButton(label="Add…", menu_model=menu)
 
     def _views(self):
         """The files of the disc, as a list or as tiles; files can be dropped on it."""
@@ -93,7 +73,9 @@ class EditorPage(Gtk.Box):
         more.add_css_class("dim-label")
         box.append(more)
         buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=6)
-        buttons.append(self._add_button())
+        for label, action in (("Add files…", "win.add-files"),
+                              ("Add folder…", "win.add-folders")):
+            buttons.append(Gtk.Button(label=label, action_name=action))
         opening = Gtk.Button(label="Open…")
         opening.connect("clicked", lambda *_: self.window.open())
         buttons.append(opening)
@@ -193,7 +175,8 @@ class EditorPage(Gtk.Box):
     def _on_volume(self, entry):
         self.compilation.volume, self.dirty = entry.get_text(), True
 
-    def _choose(self, title, method):
+    def choose(self, title, method):
+        """Ask for files or folders with a method of Gtk.FileDialog."""
         dialog = Gtk.FileDialog(title=title, modal=True)
         dialogs.choose(getattr(dialog, method), getattr(dialog, f"{method}_finish"),
                        self.window, self._chosen)

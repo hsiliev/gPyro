@@ -64,15 +64,6 @@ class DiscTest(unittest.TestCase):
         # The kernel says nothing of these: pyro finds out.
         self.assertIsNone(problem("BD-R, blank, 99 MiB free", cannot=reader))
 
-    def test_the_slowest_speed_is_1x_of_the_kind(self):
-        for kind, speed in (("CD-R", 176), ("DVD+RW", 1385), ("BD-R", 4496)):
-            self.assertEqual(disc.slowest_speed(disc.Disc(kind, "blank", 1, False)), speed)
-
-    def test_the_slowest_speed_the_drive_reports_wins(self):
-        found = disc.parse("DVD+RW, blank, 4483 MiB free\n"
-                           "Write speeds: 3324, 5540 kB/s")
-        self.assertEqual(disc.slowest_speed(found), 3324)
-
     def test_proposals(self):
         for kind, udf, test_write, keep_open in (
                 ("CD-R", None, True, True), ("CD-RW", None, True, True),
@@ -94,14 +85,18 @@ class DiscTest(unittest.TestCase):
                 ("CD-R, in an unknown state, 0 MiB free", "CD-R in an unknown state")):
             self.assertEqual(disc.describe(disc.parse(info), "9 MB"), said)
 
-    def test_the_speed_is_said_as_a_multiple(self):
-        for info, said in (
-                ("DVD+R, blank, 9 MiB free\nWrite speeds: 3324, 5540 kB/s", "2.4x"),
-                ("CD-R, blank, 9 MiB free", "1x"),
-                ("BD-R, blank, 9 MiB free\nWrite speeds: 8992 kB/s", "2x")):
-            self.assertEqual(disc.speed_text(disc.parse(info)), f"{said}, the slowest")
-        unknown = disc.Disc("profile 0x50", "blank", 1, False)
-        self.assertEqual(disc.speed_text(unknown), "The slowest")
+    def test_the_speeds_offered_and_how_long_each_takes_to_write(self):
+        found = disc.parse("DVD+R, blank, 9 MiB free\n"
+                           "Write speeds: 11080, 3324, 5540, 5541 kB/s")
+        # Slowest first; speeds that read the same are one.
+        self.assertEqual(disc.speed_choices(found, 3_600_000_000),
+                         [(3324, "2.4x", "18 min"), (5540, "4x", "11 min"),
+                          (11080, "8x", "5 min")])
+
+    def test_a_drive_that_reports_no_speed_gets_1x(self):
+        for kind, kbps in (("CD-R", 176), ("BD-R", 4496)):
+            found = disc.Disc(kind, "blank", 1, False)
+            self.assertEqual(disc.speed_choices(found, 1), [(kbps, "1x", "1 min")])
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,8 +32,8 @@ Needs the system packages `python3-gi` and `gir1.2-gtk-4.0`. gPyro uses the
 
 ## How it works
 
-gPyro opens with an empty data disc. Add files and folders ("Add…" or drag and
-drop); they are shown as the tree the disc will have, or, with the buttons above
+gPyro opens with an empty data disc. Add files and folders (the two buttons
+at the left of the header bar, or drag and drop); they are shown as the tree the disc will have, or, with the buttons above
 it, as icons or as a compact list in columns, one folder at a time (double-click
 a folder to go into it). The bar below fills with one colour for each thing you
 added and says whether it fits on the disc in the drive; with no disc to write,
@@ -49,8 +49,9 @@ what you drop is added to it.
 
 Burning starts with the drive (chosen for you if there is only one). gPyro looks
 at the disc and, if it can take the job, proposes the settings; if it cannot, it
-says why. It writes at the slowest speed `pyro` reports for the disc in the drive (else
-asks for 1x) and always reads the disc back; the verification can be cancelled.
+says why. The speeds `pyro` reports for the disc are a row of buttons, each with
+about how long writing takes; the slowest is chosen unless you pick another.
+gPyro always reads the disc back; the verification can be cancelled.
 The kernel does not tell whether a drive writes Blu-ray or DVD+R
 discs, so for those `pyro` reports it when the burn starts.
 

@@ -1,0 +1,31 @@
+# Changelog
+
+Each release takes its notes from here: add a section `## <version>` before tagging.
+
+## 0.1.0
+
+The first release of gPyro, a disc burning application for Linux Mint 22 or later.
+
+**What it does**
+
+- Collects files and folders for a data disc, by drag and drop or from the header
+  bar, as a list, icons or compact tiles.
+- Shows how full the disc gets, for the disc in the drive or, without one, a
+  25 GB BD-R.
+- Burns a compilation or an `.iso` or `.img` image, proposing settings that fit
+  the disc, at the slowest speed unless you pick another, and always verifies.
+- Saves and opens compilations (`.gpyro`).
+
+**Install**
+
+Burning is done by `pyro`, which is a package of its own. Take
+`pyro_<version>_amd64.deb`, 0.0.3 or later, from the
+[libpyro releases](https://github.com/hsiliev/libpyro/releases) and install both:
+
+    sudo apt install ./pyro_<version>_amd64.deb ./gpyro_0.1.0_all.deb
+
+**Known limits**
+
+- No disc has yet been burned from the application: it is tested against stand-ins
+  for the drive.
+- Audio CDs, appending, blanking and formatting are not offered.

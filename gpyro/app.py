@@ -21,6 +21,11 @@ row:hover .row-button, row:selected .row-button,
 gridview > child:hover .row-button, gridview > child:selected .row-button {
     opacity: 1; }
 .row-button:disabled { opacity: 0; }
+.row-button.remove { color: #d7262f; }
+.row-button.put-back { color: #2e8b2e; }
+/* The colours would not show on the blue of a selection. */
+row:selected .row-button, gridview > child:selected .row-button {
+    background-color: white; }
 .left-out label, .left-out image { opacity: 0.45; }
 .left-out button image { opacity: 1; }
 .undo-bar { background-color: #2a2438; color: white; border-radius: 6px;

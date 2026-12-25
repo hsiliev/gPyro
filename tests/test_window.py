@@ -21,7 +21,7 @@ from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
 from gpyro.editor import EditorPage  # noqa: E402
 from gpyro.grid import Tile  # noqa: E402
-from gpyro.tree import TreeLine  # noqa: E402
+from gpyro.tree import Node, TreeLine, dress  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
 
 FAKE = r"""#!/bin/sh
@@ -403,6 +403,21 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.names(editor), ["Drivers", "a.txt"])
         self.assertEqual(self.tree(editor)[0], (0, "Drivers"))
         self.assertFalse(editor.undo.get_visible())
+
+    def test_the_cross_is_red_and_put_back_is_green(self):
+        line = TreeLine(lambda node: None, lambda node: None)
+        for state, colour in (("", "remove"), ("left", "put-back"), ("", "remove")):
+            node = Node("a", "/a", Gio.FileType.REGULAR)
+            node.state = state
+            dress(line, line.action, node)
+            self.assertEqual(
+                [c for c in ("remove", "put-back") if line.action.has_css_class(c)],
+                [colour])
+
+    def test_no_scrollbar_floats_over_the_buttons(self):
+        editor = self.window.page
+        self.assertFalse(editor.list_scroll.get_overlay_scrolling())
+        self.assertFalse(editor.grid.scroll.get_overlay_scrolling())
 
     def test_adding_takes_the_undo_away(self):
         editor = self.drivers()

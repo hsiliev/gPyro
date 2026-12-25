@@ -81,7 +81,9 @@ class EditorPage(Gtk.Box):
         factory.connect("bind", lambda _, item: item.get_child().show_row(item.get_item()))
         factory.connect("unbind", lambda _, item: item.get_child().forget_row())
         view = Gtk.ListView.new(self.selection, factory)
-        self.list_scroll = Gtk.ScrolledWindow(child=view, vexpand=True)
+        # A floating scrollbar would cover the buttons at the ends of the rows.
+        self.list_scroll = Gtk.ScrolledWindow(child=view, vexpand=True,
+                                              overlay_scrolling=False)
         return self.list_scroll
 
     def _switch(self):

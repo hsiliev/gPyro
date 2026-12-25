@@ -65,6 +65,8 @@ def dress(widget, button, node):
     button.set_tooltip_text("Put back" if back else "Remove from the disc")
     button.set_sensitive(node.state != "inside")
     (button.add_css_class if back else button.remove_css_class)("shown")
+    button.add_css_class("put-back" if back else "remove")
+    button.remove_css_class("remove" if back else "put-back")
 
 
 def added(entry, colour):

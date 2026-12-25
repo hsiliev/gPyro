@@ -71,7 +71,9 @@ class Grid(Gtk.Box):
         self.view = Gtk.GridView(model=self.selection, max_columns=200)
         self.set_compact(False)
         self.view.connect("activate", self._on_activate)
-        self.append(Gtk.ScrolledWindow(child=self.view, vexpand=True))
+        self.scroll = Gtk.ScrolledWindow(child=self.view, vexpand=True,
+                                         overlay_scrolling=False)
+        self.append(self.scroll)
         self.home()
 
     def set_compact(self, compact):

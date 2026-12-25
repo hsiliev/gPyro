@@ -168,7 +168,8 @@ class MainWindow(Gtk.ApplicationWindow):
         """Returns True to keep the window open."""
         if any(isinstance(p, BurnPage) and p.busy for p in self.pages):
             dialogs.error(self, "A burn is running",
-                          "Wait for it to finish, or cancel it first.")
+                          "Wait for it to finish, or cancel it first.",
+                          icon="dialog-information")
             return True
         if self.pages[0].dirty:
             self._unless_unsaved(self.destroy)

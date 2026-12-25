@@ -317,7 +317,8 @@ class BurnPage(Gtk.Box):
             if self.job is job and job.asking:
                 job.answer(yes)
 
-        dialogs.confirm(self.window, "Write to the disc?", warning, "Burn", answered)
+        dialogs.confirm(self.window, "Write to the disc?", warning, "Burn",
+                        answered, icon="dialog-warning")
 
     def _on_done(self, status, error):
         self.job = None

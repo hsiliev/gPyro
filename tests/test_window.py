@@ -92,7 +92,7 @@ class WindowTest(unittest.TestCase):
         with open(fake, "w") as file:
             file.write(FAKE)
         os.chmod(fake, 0o700)
-        self.asked, self.errors = [], []
+        self.asked, self.errors, self.icons = [], [], []
         self.yes = True   # the answer to every question
         self.picked = []  # what the next file dialog returns
         for name, stand_in in (("confirm", self.confirm), ("error", self.error),
@@ -103,13 +103,15 @@ class WindowTest(unittest.TestCase):
         self.window = MainWindow(program=fake)
         self.addCleanup(self.window.destroy)
 
-    def confirm(self, _parent, title, _detail, _action, on_answer):
+    def confirm(self, _parent, title, _detail, _action, on_answer, icon=None):
         self.asked.append(title)
+        self.icons.append(icon)
         answer = self.yes
         GLib.idle_add(lambda: on_answer(answer) and False)
 
-    def error(self, _parent, title, detail):
+    def error(self, _parent, title, detail, icon=None):
         self.errors.append((title, detail))
+        self.icons.append(icon)
 
     def choose(self, _start, _finish, _parent, on_chosen):
         on_chosen(self.picked.pop(0))
@@ -496,6 +498,7 @@ class WindowTest(unittest.TestCase):
             page = self.burn()
             self.assertTrue(self.window.emit("close-request"))  # refused
             self.assertEqual(self.errors[-1][0], "A burn is running")
+            self.assertEqual(self.icons[-1], "dialog-information")
             self.assertFalse(self.window.back.get_sensitive())
             for name in ("new", "open"):
                 self.assertFalse(self.window.lookup_action(name).get_enabled())
@@ -657,6 +660,7 @@ class WindowTest(unittest.TestCase):
         page = self.burn()
         wait_until(lambda: not page.busy)
         self.assertEqual(page.status.get_label(), "Failed: cancelled.")
+        self.assertEqual(self.icons, ["dialog-warning"])  # data can be lost
 
 
     def fit(self, disc="DVD+RW, blank, 4483 MiB free", files=(("a.txt", "abc"),)):

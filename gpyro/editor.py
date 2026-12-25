@@ -126,7 +126,8 @@ class EditorPage(Gtk.Box):
                 errors.append(str(error))
         self._add_nodes(entries)
         if errors:
-            dialogs.error(self.window, "Not everything was added", "\n".join(errors))
+            dialogs.error(self.window, "Not everything was added",
+                          "\n".join(errors), icon="dialog-warning")
 
     def save(self):
         dialog = dialogs.file_dialog("Save compilation", "gPyro compilations",

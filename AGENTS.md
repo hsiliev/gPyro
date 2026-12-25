@@ -71,7 +71,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/bars.py` | Progress of a burn: write and buffer side by side, verify below |
 | `gpyro/burn.py` | Drive, then proposed settings, progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
-| `gpyro/dialogs.py` | Wrappers of the GTK dialogs |
+| `gpyro/dialogs.py` | Questions and errors in Mint 27's layout (GTK 4's `AlertDialog` still has the old one); file dialogs and drops |
 | `gpyro/compilation.py` | The compilation model and `.gpyro` files |
 | `gpyro/pyro.py` | Runs the `pyro` program and reads what it prints |
 | `gpyro/icons/` | Application icon, in a `hicolor` tree (GTK 4 needs one): hand-drawn, in the colours of the sibling projects |
@@ -83,8 +83,7 @@ a statement that spans several. Those have not been run.
 
 - **No burning code here.** Drive and disc work belongs in libpyro, a separate repository
   with its own `AGENTS.md`; read it before changing anything there.
-- **Plain GTK 4**, no libadwaita, no `.ui` files. Lowest GTK is 4.10 (`Gtk.FileDialog`,
-  `Gtk.AlertDialog`): Mint 22 or later.
+- **Plain GTK 4**, no libadwaita, no `.ui` files. Lowest GTK is 4.10 (`Gtk.FileDialog`): Mint 22 or later.
 - **`compilation.py` has no GTK imports.** Keep it that way.
 - **Keep the GUI responsive**: run `pyro` and walk folders off the main loop (`pyro drives`
   is the exception, it only reads sysfs). Only touch widgets from the main loop.

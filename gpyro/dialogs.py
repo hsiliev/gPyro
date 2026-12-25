@@ -3,23 +3,66 @@
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 
-def error(parent, title, detail):
-    Gtk.AlertDialog(message=title, detail=detail, modal=True).show(parent)
+class Dialog(Gtk.Window):
+    """A message as Linux Mint 27 draws it; GTK 4's own alert does not.
+
+    No title bar, a large icon, the title and detail beside it, and separate
+    buttons at the bottom right. The first button is the safe one: it has the
+    focus, and closing the dialog answers it.
+    """
+
+    def __init__(self, parent, icon, title, detail, buttons,
+                 on_answer=lambda index: None):
+        super().__init__(title=title, transient_for=parent, modal=True,
+                         resizable=False, destroy_with_parent=True)
+        self.set_titlebar(Gtk.Box(visible=False))
+        self._on_answer = on_answer
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=26)
+        box.add_css_class("dialog-body")
+        box.append(_message(icon, title, detail))
+        row = Gtk.Box(spacing=6, halign=Gtk.Align.END)
+        for index, label in enumerate(buttons):
+            button = Gtk.Button(label=label, width_request=86)
+            button.connect("clicked", lambda _, i=index: self._answer(i))
+            row.append(button)
+        box.append(row)
+        self.set_child(box)
+        self.connect("close-request", lambda _: self._answer(0))
+        keys = Gtk.ShortcutController()
+        keys.add_shortcut(Gtk.Shortcut.new(
+            Gtk.ShortcutTrigger.parse_string("Escape"),
+            Gtk.NamedAction.new("window.close")))
+        self.add_controller(keys)
+        self.present()
+        row.get_first_child().grab_focus()
+
+    def _answer(self, index):
+        self.destroy()
+        self._on_answer(index)
 
 
-def confirm(parent, title, detail, action, on_answer):
+def _message(icon, title, detail):
+    """The icon with the title and detail beside it."""
+    row = Gtk.Box(spacing=18)
+    row.append(Gtk.Image(icon_name=icon, pixel_size=48, valign=Gtk.Align.START))
+    words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    for text, style in ((title, "dialog-title"), (detail, "dialog-detail")):
+        label = Gtk.Label(label=text, xalign=0, wrap=True,
+                          width_chars=32, max_width_chars=48)
+        label.add_css_class(style)
+        words.append(label)
+    row.append(words)
+    return row
+
+
+def error(parent, title, detail, icon="dialog-error"):
+    Dialog(parent, icon, title, detail, ["Close"])
+
+
+def confirm(parent, title, detail, action, on_answer, icon="dialog-question"):
     """Ask before doing `action`; calls on_answer(bool)."""
-    dialog = Gtk.AlertDialog(message=title, detail=detail, modal=True,
-                             buttons=["Cancel", action],
-                             cancel_button=0, default_button=0)
-
-    def chosen(dialog, result):
-        try:
-            on_answer(dialog.choose_finish(result) == 1)
-        except GLib.Error:
-            on_answer(False)
-
-    dialog.choose(parent, None, chosen)
+    Dialog(parent, icon, title, detail, ["Cancel", action],
+           lambda index: on_answer(index == 1))
 
 
 def accept_files(widget, on_paths, on_hover=lambda over: None):

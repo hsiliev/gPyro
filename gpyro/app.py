@@ -16,6 +16,8 @@ from gpyro.window import MainWindow  # noqa: E402
 STYLE = """
 gridview > child box.compact { margin: 0; }
 .dragging frame { background-color: #fffbe9; border: 2px solid #f2a900; }
+.dialog-body { padding: 36px 26px 18px 30px; }
+.dialog-title { font-weight: bold; font-size: 1.25em; }
 popover.menu separator {
     background-color: alpha(currentColor, 0.2); min-height: 1px; }
 """

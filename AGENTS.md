@@ -68,6 +68,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/fit.py` | Below the files: the bar, the discs under it, and whether the files fit |
 | `gpyro/gauge.py` | The bar, one colour of the icon for each item; the same colours mark the items in the list |
 | `gpyro/speeds.py` | The speeds as a row of buttons with the time each takes |
+| `gpyro/buffer.py` | When a low buffer is pointed out; no GTK |
 | `gpyro/spiral.py` | The disc of a burn, drawn with cairo: written, verified and bad sectors |
 | `gpyro/burn.py` | Drive, then proposed settings; in their place the progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
@@ -177,6 +178,11 @@ returns to the settings at once. The distance of a sector from the hub is drawn 
 scale by area, the turns and the angle are not.
 
 `python3-gi-cairo` is needed to draw it.
+
+A buffer under 10% while writing is pointed out in orange: its figure, a ring around the
+laser, and the line under the headline. Not while it first fills (until over 80%) or in the
+last 1% of the disc; it stays 3 seconds at the lowest value seen (`buffer.Watch`). It is only
+as fine as `pyro`'s progress lines, one for each thousandth of the disc.
 
 ## Erasing
 

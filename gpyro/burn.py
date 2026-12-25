@@ -8,7 +8,7 @@ import re
 
 from gi.repository import GLib, Gtk
 
-from gpyro import dialogs, disc, mounts, pyro, speeds, spiral
+from gpyro import buffer, dialogs, disc, mounts, pyro, speeds, spiral
 
 # Where the kernel says what the drives can do.
 DRIVE_TABLE = "/proc/sys/dev/cdrom/info"
@@ -46,6 +46,7 @@ class BurnPage(Gtk.Box):
         self._declined = False  # "No" to pyro's question
         self._then = None  # the burn that follows while the disc is erased
         self._agreed = False  # to erasing, and so to the burn after it
+        self._buffer = buffer.Watch()
         self._since = 0  # when the writing or the reading back began
         self._suggesting = False
 
@@ -91,10 +92,12 @@ class BurnPage(Gtk.Box):
             big, small = Gtk.Label(), Gtk.Label()
             big.add_css_class("title-4")
             small.add_css_class("dim-label")
+            column.add_css_class("fact")
             column.append(big)
             column.append(small)
             self.facts.append((big, small))
             row.append(column)
+        self.warning = column  # the last figure, the buffer while writing
         box.append(row)
         return box
 
@@ -435,6 +438,8 @@ class BurnPage(Gtk.Box):
         self._declined = False
         free = (disc.room(self._found, "image" in self.source)
                 * SECTORS_PER_MIB)
+        self._buffer = buffer.Watch()
+        self._warn(False)
         self.spiral.burnt = spiral.Burnt(capacity=free)
         self._figures(0, "written", "–", ("100%", "buffer"))
         self._show_progress(True)
@@ -472,15 +477,31 @@ class BurnPage(Gtk.Box):
             done = total * percent // 100
         return done, total
 
-    def _on_writing(self, percent, buffer, done, total):
+    def _warn(self, low):
+        """Point out a low buffer, on the disc and at its figure."""
+        self.spiral.set_low(low)
+        (self.warning.add_css_class if low
+         else self.warning.remove_css_class)("low-buffer")
+        (self.detail.remove_css_class if low
+         else self.detail.add_css_class)("dim-label")
+
+    def _on_writing(self, percent, level, done, total):
         done, total = self._sectors(percent, done, total)
-        self._headline(f"Writing at {self.speeds.label}", self._running())
+        low = self._buffer.see(level, done / total,
+                               GLib.get_monotonic_time() / 1e6)
+        self._headline(
+            f"Writing at {self.speeds.label}",
+            self._running() if low is None else
+            "The buffer is low: data is reaching the drive too slowly.")
         burnt = self.spiral.burnt
         self._total = total
         burnt.capacity = max(burnt.capacity, burnt.start + total)
         burnt.written, burnt.head = done, burnt.start + done
         share, time = self._reached(done, total)
-        self._figures(share, "written", time, (f"{buffer}%", "buffer"))
+        self._figures(share, "written", time,
+                      (f"{level}%", "buffer") if low is None
+                      else (f"{low}%", "buffer low"))
+        self._warn(low is not None)
 
     def _on_verifying(self, percent, done, total):
         done, total = self._sectors(percent, done, total)
@@ -503,6 +524,7 @@ class BurnPage(Gtk.Box):
             self.spiral.burnt.start = int(match[1])
             self.spiral.burnt.capacity += int(match[1])  # before the free part
         if text.startswith("closing"):
+            self._warn(False)
             self.spiral.burnt.written = self._total
             self.spiral.queue_draw()
         # What follows writing: a tray to push in, then the reading back.
@@ -556,6 +578,7 @@ class BurnPage(Gtk.Box):
 
     def _end(self, status):
         """The drawing and the figures as the burn has left them."""
+        self._warn(False)
         burnt = self.spiral.burnt
         burnt.head = None
         if status in (0, 3):

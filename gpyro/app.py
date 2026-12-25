@@ -15,6 +15,9 @@ from gpyro.window import MainWindow  # noqa: E402
 # lines between the parts of a menu so that they cannot be seen.
 STYLE = """
 gridview > child box.compact { margin: 0; }
+.fact { padding: 4px 10px; border-radius: 8px; }
+.low-buffer { background-color: #e8590c; color: white; }
+.low-buffer label { color: white; opacity: 1; }
 .dragging frame { background-color: #fffbe9; border: 2px solid #f2a900; }
 .dialog-body { padding: 36px 26px 18px 30px; }
 .dialog-title { font-weight: bold; font-size: 1.25em; }

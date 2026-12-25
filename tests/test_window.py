@@ -1068,6 +1068,29 @@ class WindowTest(unittest.TestCase):
             wait_until(lambda: not page.busy)
         self.assertEqual(burnt.verified, 0)
 
+    def test_a_low_buffer_is_pointed_out_until_the_writing_ends(self):
+        self.window.show_burn(image=self.big("a.iso", 1_000_000))
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+
+        def shown():
+            return (self.facts(page)[2], page.spiral.burnt.low,
+                    page.warning.has_css_class("low-buffer"),
+                    "The buffer is low" in page.detail.get_label())
+
+        with mock.patch.object(dialogs, "confirm"):
+            page.start.emit("clicked")
+            wait_until(lambda: page.job.asking)
+            page._on_event(("progress", 10, 97, 100, 1000))
+            self.assertEqual(shown(), (("97%", "buffer"), False, False, False))
+            page._on_event(("progress", 20, 8, 200, 1000))
+            self.assertEqual(shown(), (("8%", "buffer low"), True, True, True))
+            page._on_event(("message", "closing..."))
+            self.assertFalse(page.spiral.burnt.low
+                             or page.warning.has_css_class("low-buffer"))
+            page.cancel.emit("clicked")
+            wait_until(lambda: not page.busy)
+
     def test_a_pyro_that_says_no_sector_still_fills_the_disc(self):
         self.window.show_burn(image=self.big("a.iso", 2_048_000))
         page = self.window.page

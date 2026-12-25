@@ -16,6 +16,9 @@ STEPS = 2400  # points of a line along the whole track
 SMALLEST = 0.004  # of the track: a bad spot is drawn at least this long
 BLANK, TRACK, INK = "#d9d8e1", "#c3c2ce", "#2a2438"
 YELLOW, GREEN, RED = "#ffd23f", "#35a35a", "#e0303f"
+ORANGE = "#e8590c"  # the buffer is low
+BEAT = 1_100_000  # microseconds from one ring to the next
+STILL = 0.35  # where the ring stands when nothing is to move
 
 
 @dataclass
@@ -27,6 +30,8 @@ class Burnt:
     verified: int = 0  # from the start
     bad: list = field(default_factory=list)  # (first sector, count)
     head: int = None  # the sector at the laser; None when it is at rest
+    low: bool = False  # the drive's buffer
+    pulse: float = STILL  # how far the ring around the laser has spread, 0 to 1
 
 
 def rgb(colour):
@@ -77,6 +82,18 @@ def _circle(context, x, y, r, fill=None, line=3):
     context.stroke()
 
 
+def _laser(context, x, y, burnt):
+    """The mark where the laser is, ringed while the buffer is low."""
+    if burnt.low:
+        context.new_sub_path()
+        context.arc(x, y, 11 + 16 * burnt.pulse, 0, 2 * math.pi)
+        context.set_source_rgba(*(part / 255 for part in rgb(ORANGE)),
+                                1 - 0.6 * burnt.pulse)
+        context.set_line_width(5)
+        context.stroke()
+    _circle(context, x, y, 7, ORANGE if burnt.low else "#ffffff")
+
+
 def draw(context, size, burnt):
     """Draw the disc of `burnt` in a square `size` wide, with cairo."""
     half = size / 2
@@ -100,7 +117,7 @@ def draw(context, size, burnt):
         end = max(along_disc(first + count), begin + SMALLEST)
         _track(context, size, begin, end, RED, gap * 1.2)
     if burnt.head is not None:
-        _circle(context, *point(along_disc(burnt.head), size), 7, "#ffffff")
+        _laser(context, *point(along_disc(burnt.head), size), burnt)
     _circle(context, half, half, 0.98 * half)
     _circle(context, half, half, 0.17 * half)
 
@@ -119,5 +136,23 @@ class Spiral(Gtk.DrawingArea):
         super().__init__(content_width=least, content_height=least,
                          hexpand=True, vexpand=True)
         self.burnt = Burnt()
+        self._tick = None
         self.set_draw_func(lambda _, context, width, height:
                            fit(context, width, height, self.burnt))
+
+    def set_low(self, low):
+        """Ring the laser, beating unless the desktop has animations off."""
+        self.burnt.low, self.burnt.pulse = low, STILL
+        settings = Gtk.Settings.get_default()
+        beats = low and settings.props.gtk_enable_animations
+        if beats and self._tick is None:
+            self._tick = self.add_tick_callback(self._beat)
+        elif not beats and self._tick is not None:
+            self.remove_tick_callback(self._tick)
+            self._tick = None
+        self.queue_draw()
+
+    def _beat(self, _widget, clock):
+        self.burnt.pulse = clock.get_frame_time() % BEAT / BEAT
+        self.queue_draw()
+        return True

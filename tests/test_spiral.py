@@ -1,5 +1,6 @@
 import math
 import unittest
+from unittest import mock
 
 import cairo
 
@@ -57,6 +58,32 @@ class DrawingTest(unittest.TestCase):
     def test_the_laser_is_marked_where_it_is(self):
         image = self.draw(capacity=1000, written=500, verified=0, bad=[], head=500)
         self.assertTrue(like(self.at(image, 0.5), "#ffffff"))
+
+    def test_a_low_buffer_rings_the_laser_in_orange(self):
+        state = dict(capacity=1000, written=500, verified=0, bad=[], head=500)
+        x, y = spiral.point(spiral.along(0.5), SIZE)
+        calm, low = self.draw(**state), self.draw(low=True, **state)
+        self.assertTrue(like(pixel(low, x, y), spiral.ORANGE))
+        # The ring reaches past the mark, over the next turns of the track.
+        out = 11 + 16 * spiral.STILL
+        def orange(image):  # as it shows through, over the track
+            red, green, blue = pixel(image, x + out, y)
+            return red > 200 and green < 130 and blue < 80
+
+        self.assertEqual((orange(calm), orange(low)), (False, True))
+
+    def test_the_ring_beats_while_the_buffer_is_low(self):
+        widget = spiral.Spiral()
+        clock = mock.Mock()
+        widget.set_low(True)
+        clock.get_frame_time.return_value = 0
+        widget._beat(widget, clock)
+        first = widget.burnt.pulse
+        clock.get_frame_time.return_value = spiral.BEAT // 2
+        widget._beat(widget, clock)
+        self.assertNotEqual(widget.burnt.pulse, first)
+        widget.set_low(False)
+        self.assertFalse(widget.burnt.low)
 
     def test_a_session_added_starts_further_out(self):
         image = self.draw(capacity=1000, start=500, written=200, verified=0, bad=[])

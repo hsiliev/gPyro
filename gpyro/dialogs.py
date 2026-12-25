@@ -22,16 +22,27 @@ def confirm(parent, title, detail, action, on_answer):
     dialog.choose(parent, None, chosen)
 
 
-def accept_files(widget, on_paths):
-    """Let files be dropped on `widget`; calls on_paths([path, ...])."""
+def accept_files(widget, on_paths, on_hover=lambda over: None):
+    """Let files be dropped on `widget`; calls on_paths([path, ...]).
+
+    on_hover(True) while files are dragged over it, on_hover(False) after.
+    """
     def dropped(_target, files, _x, _y):
         paths = [f.get_path() for f in files.get_files() if f.get_path()]
+        on_hover(False)
         if paths:
             on_paths(paths)
         return bool(paths)
 
     target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
     target.connect("drop", dropped)
+
+    def entered(*_):
+        on_hover(True)
+        return Gdk.DragAction.COPY
+
+    target.connect("enter", entered)
+    target.connect("leave", lambda *_: on_hover(False))
     widget.add_controller(target)
 
 

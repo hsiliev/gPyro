@@ -15,6 +15,7 @@ from gpyro.window import MainWindow  # noqa: E402
 # lines between the parts of a menu so that they cannot be seen.
 STYLE = """
 gridview > child box.compact { margin: 0; }
+.dragging frame { background-color: #fffbe9; border: 2px solid #f2a900; }
 popover.menu separator {
     background-color: alpha(currentColor, 0.2); min-height: 1px; }
 """

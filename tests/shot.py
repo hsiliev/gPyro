@@ -57,6 +57,10 @@ def burning(window, out):
 def steps(window, out, data):
     yield
     snap(window, f"{out}/empty.png")
+    window.page._on_hover(True)
+    yield
+    snap(window, f"{out}/dragging.png")
+    window.page._on_hover(False)
     window.page.add_paths([f"{data}/Holiday photos", f"{data}/Music",
                            f"{data}/notes.txt"])
     yield

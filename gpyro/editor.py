@@ -5,7 +5,7 @@ import threading
 
 from gi.repository import Gio, GLib, Gtk
 
-from gpyro import APP_ID, dialogs, fit, grid, tree
+from gpyro import dialogs, fit, grid, hint, tree
 from gpyro.compilation import SUFFIX, Compilation, CompilationError, size_of
 
 
@@ -56,31 +56,17 @@ class EditorPage(Gtk.Box):
         self.views.add_child(self.grid)
         frame = Gtk.Frame(child=self.views, vexpand=True)
         self.drop_area = Gtk.Overlay(child=frame)
-        self.hint = self._hint()
+        self.hint = hint.Hint()
         self.drop_area.add_overlay(self.hint)
-        dialogs.accept_files(self.drop_area, self._on_drop)
+        dialogs.accept_files(self.drop_area, self._on_drop, self._on_hover)
         return self.drop_area
 
-    def _hint(self):
-        """What to do with an empty compilation."""
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
-                      halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        box.append(Gtk.Image(icon_name=APP_ID, pixel_size=96))
-        title = Gtk.Label(label="Drop files and folders here")
-        title.add_css_class("title-3")
-        box.append(title)
-        more = Gtk.Label(label="or open a compilation or disc image")
-        more.add_css_class("dim-label")
-        box.append(more)
-        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=6)
-        for label, action in (("Add files…", "win.add-files"),
-                              ("Add folder…", "win.add-folders")):
-            buttons.append(Gtk.Button(label=label, action_name=action))
-        opening = Gtk.Button(label="Open…")
-        opening.connect("clicked", lambda *_: self.window.open())
-        buttons.append(opening)
-        box.append(buttons)
-        return box
+    def _on_hover(self, over):
+        if over:
+            self.drop_area.add_css_class("dragging")
+        else:
+            self.drop_area.remove_css_class("dragging")
+        self.hint.hover(over)
 
     def _tree(self):
         model = Gtk.TreeListModel.new(self.top, False, False, tree.children)

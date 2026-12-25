@@ -37,7 +37,8 @@ at the left of the header bar, or drag and drop); they are shown as the tree the
 it, as icons or as a compact list in columns, one folder at a time (double-click
 a folder to go into it). The bar below fills with one colour for each thing you
 added and says whether it fits on the disc in the drive; with no disc to write,
-choose the size. Name the disc, then burn or save the compilation. On the burn
+choose the size. Drag files over an empty disc and the
+drive opens its tray. Name the disc, then burn or save the compilation. On the burn
 screen the disc format is chosen to suit the disc; you can change it, and you
 follow the writing, the drive's buffer and the verification.
 

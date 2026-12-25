@@ -722,9 +722,29 @@ class WindowTest(unittest.TestCase):
 
     def test_the_empty_compilation_says_what_to_do(self):
         editor = self.editor()
-        self.picked = [Gio.File.new_for_path(self.saved("c.gpyro"))]
-        click(editor.hint, "Open…")
-        self.assertEqual(self.window.page.volume.get_text(), "SAVED")
+        self.assertEqual(list(buttons(editor.hint, "Open…")), [])
+        self.assertEqual(editor.hint.heading.get_label(),
+                         "Drop files and folders here")
+        self.assertEqual(editor.hint.drive.position, 0)  # the tray is in
+
+    def test_the_tray_opens_while_files_are_dragged_over(self):
+        editor = self.editor()
+        target = next(c for c in editor.drop_area.observe_controllers()
+                      if isinstance(c, Gtk.DropTarget))
+        target.emit("enter", 0, 0)
+        self.assertEqual(
+            (editor.hint.heading.get_label(), editor.hint.drive.position,
+             editor.drop_area.has_css_class("dragging")),
+            ("Let go to add them", 1, True))
+        target.emit("leave")
+        self.assertEqual(
+            (editor.hint.heading.get_label(), editor.hint.drive.position,
+             editor.drop_area.has_css_class("dragging")),
+            ("Drop files and folders here", 0, False))
+        # A drop ends the dragging too.
+        target.emit("enter", 0, 0)
+        drop(editor.drop_area, self.file("a.txt"))
+        self.assertFalse(editor.drop_area.has_css_class("dragging"))
 
     def test_add_takes_files_or_folders(self):
         editor = self.editor()

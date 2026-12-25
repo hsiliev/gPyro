@@ -60,6 +60,8 @@ a statement that spans several. Those have not been run.
 | `gpyro/editor.py` | Files and folders of a data disc |
 | `gpyro/tree.py` | The rows of the editor's tree. Only top rows are entries and can be removed; what is below a folder is read from disk when it is opened |
 | `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; there are no saved preferences |
+| `gpyro/hint.py` | The empty compilation: the drive, whose tray opens while files are dragged over |
+| `gpyro/drive.py` | Draws the drive from the icon, moving the parts it names `tray`, `shadow` and `ground`: keep those ids |
 | `gpyro/fit.py` | Below the files: the fill bar, whether they fit, and the disc size (read from the drive, else chosen by hand) |
 | `gpyro/gauge.py` | The fill bar, one colour of the icon for each item; the same colours mark the items in the list |
 | `gpyro/speeds.py` | The speeds as a row of buttons with the time each takes |

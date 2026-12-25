@@ -29,6 +29,13 @@ case "$*" in
 --version) cat "$0.version" 2>/dev/null || echo 'pyro 0.0.3';;
 # How many sectors an image takes; without the file, a pyro that cannot say.
 iso*) echo "$*" > "$0.iso"; cat "$0.sectors" 2>/dev/null || exit 2;;
+*" blank"|*" blank --full") echo "$*" > "$0.blank"
+   printf 'Blanking destroys everything on the CD-RW.\nType yes to continue: ' >&2
+   read answer
+   [ "$answer" = yes ] || { printf '\npyro: cancelled.\n' >&2; exit 1; }
+   printf '\nBlanking...\n' >&2
+   [ -e "$0.stuck" ] && { printf 'pyro: the drive gave up\n' >&2; exit 1; }
+   exit 0;;
 drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
 *info) echo 'FAKE BURNER 1'
    cat "$0.disc.${2##*/}" 2>/dev/null || cat "$0.disc" 2>/dev/null ||
@@ -585,6 +592,56 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(page.settings.get_visible())
         self.assertEqual(page.status.get_label(), "Ready to burn")
         self.assertFalse(page.verdict.get_visible())
+
+    def erasing(self, disc="CD-RW, complete, 0 MiB free"):
+        page = self.image_page(disc)
+        wait_until(page.start.get_sensitive)
+        return page
+
+    def test_a_disc_to_be_erased_says_so_before_anything_happens(self):
+        page = self.erasing()
+        self.assertEqual(page.start.get_label(), "Erase and burn")
+        self.assertEqual(page.verdict.get_label(),
+                         "The CD-RW will be erased first.")
+        self.assertFalse(page.simulate.get_visible())  # erasing is no test
+        self.assertEqual(self.asked, [])
+        self.assertFalse(os.path.exists(self.path("pyro.blank")))
+
+    def test_the_disc_is_erased_and_then_burned_after_one_yes(self):
+        page = self.erasing()
+        page.start.emit("clicked")
+        wait_until(lambda: not page.busy and page.done.get_visible())
+        self.assertEqual(self.asked, ["Erase this disc?"])
+        self.assertEqual(self.icons, ["dialog-warning"])
+        with open(self.path("pyro.blank")) as blank:
+            self.assertEqual(blank.read(), "-d /dev/sr9 blank\n")
+        with open(self.path("pyro.args")) as burned:
+            self.assertIn(" burn ", burned.read())
+        self.assertEqual(page.status.get_label(), "Burned and verified")
+
+    def test_no_to_erasing_leaves_the_disc_and_the_settings(self):
+        self.yes = False
+        page = self.erasing()
+        page.start.emit("clicked")
+        wait_until(lambda: not page.busy)
+        self.assertFalse(os.path.exists(self.path("pyro.args")))
+        self.assertTrue(page.options.get_visible())
+
+    def test_a_disc_that_cannot_be_erased_is_not_burned(self):
+        self.file("pyro.stuck", "")
+        page = self.erasing()
+        page.start.emit("clicked")
+        wait_until(lambda: not page.busy and page.done.get_visible())
+        self.assertEqual(page.status.get_label(), "Failed: the drive gave up")
+        self.assertFalse(os.path.exists(self.path("pyro.args")))
+
+    def test_a_dvd_rw_left_open_afterwards_is_blanked_fully(self):
+        page = self.erasing("DVD-RW (sequential), complete, 0 MiB free")
+        page.keep_open.set_active(True)
+        page.start.emit("clicked")
+        wait_until(lambda: not page.busy and page.done.get_visible())
+        with open(self.path("pyro.blank")) as blank:
+            self.assertEqual(blank.read(), "-d /dev/sr9 blank --full\n")
 
     def test_the_refresh_button_says_refresh(self):
         self.assertEqual(self.image_page().refresh.get_tooltip_text(), "Refresh")

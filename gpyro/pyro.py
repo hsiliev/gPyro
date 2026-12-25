@@ -169,6 +169,11 @@ def image_size(program, files, udf, on_done):
     _ask(program, ["iso", "--size", *udf, *files], answered)
 
 
+def blank_args(device, full=False):
+    """The arguments of `pyro blank`."""
+    return ["-d", device, "blank", *(["--full"] if full else [])]
+
+
 def burn_args(device, *, image=None, files=(), volume=None, udf=None,
               simulate=False, keep_open=False, speed=0):
     """The arguments of `pyro burn`, for an image file or else for files."""

@@ -13,6 +13,7 @@ The first release of gPyro, a disc burning application for Linux Mint 22 or late
 - Shows the smallest disc that holds the files, from CD to BD XL, on one bar; a
   disc can be picked and kept. The file system counts too.
 - Offers to unmount a mounted disc before writing it.
+- Erases a used CD-RW or DVD-RW before writing it, after asking.
 - Burns a compilation or an `.iso` or `.img` image, proposing settings that fit
   the disc, at the slowest speed unless you pick another, and always verifies.
 - Shows the burn on a disc: yellow as far as it is written, green as far as it
@@ -31,5 +32,4 @@ Burning is done by `pyro`, which is a package of its own. Take
 **Known limits**
 
 - Audio CDs and appending are not offered.
-- A burn overwrites a rewritable DVD or Blu-ray as it needs, but a closed CD-RW or
-  sequential DVD-RW has to be blanked first, with `pyro blank`.
+- Blanking and formatting on their own are not offered; a burn does them as needed.

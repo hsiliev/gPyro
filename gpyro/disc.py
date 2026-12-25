@@ -20,7 +20,9 @@ SEQUENTIAL = {"CD-R", "CD-RW", "DVD-R", "DVD-RW (sequential)", "DVD-R DL", "DVD+
 # By the start of a kind's name: the UDF version that suits it, and 1x in kB/s.
 FAMILIES = {"CD": (None, 176), "DVD": ("1.02", 1385), "BD-": ("2.50", 4496)}
 TEST_WRITE = {"CD-R", "CD-RW", "DVD-R", "DVD-R DL", "DVD-RW (sequential)"}
-BLANKABLE = {"CD-RW", "DVD-RW (sequential)"}
+# Written in sessions, but can be erased: what each holds, in MiB, as an erased
+# disc says. A closed one does not tell, so these are the usual sizes.
+BLANKABLE = {"CD-RW": 703, "DVD-RW (sequential)": 4489}
 # The discs the files are planned for, the smallest first, in bytes.
 LADDER = (("CD", 737_280_000), ("DVD", 4_700_372_992), ("DVD DL", 8_547_991_552),
           ("BD", 25_025_314_816), ("BD DL", 50_050_629_632),
@@ -97,20 +99,35 @@ def problem(disc, *, size, image, cannot):
         return f"A {disc.kind} cannot be written."
     if disc.kind in cannot:
         return f"This drive cannot write a {disc.kind}."
-    if disc.kind in SEQUENTIAL and (reason := _session_problem(disc, image)):
+    erased = must_blank(disc, image)
+    if (disc.kind in SEQUENTIAL and not erased
+            and (reason := _session_problem(disc, image))):
         return reason
     needed = math.ceil(size / (1 << 20))
-    if needed > disc.free_mib:
+    free = room(disc, image)
+    if needed > free:
         return (f"It does not fit: {needed} MiB are needed and the {disc.kind} "
-                f"has {disc.free_mib} MiB free.")
+                f"has {free} MiB free.")
     return None
+
+
+def must_blank(disc, image):
+    """Whether the disc has to be erased before this job: it is closed or left
+    unfinished, or holds something and an image needs all of it."""
+    return disc.kind in BLANKABLE and (
+        disc.state not in ("blank", "appendable") or disc.interrupted
+        or (image and disc.state == "appendable"))
+
+
+def room(disc, image):
+    """The MiB the job can use, after the erasing if there is one."""
+    return BLANKABLE[disc.kind] if must_blank(disc, image) else disc.free_mib
 
 
 def _session_problem(disc, image):
     """What can be wrong with a disc that is written in sessions."""
     if disc.state not in ("blank", "appendable"):
-        hint = "; blank it first (pyro blank)" if disc.kind in BLANKABLE else ""
-        return f"The {disc.kind} is closed{hint}."
+        return f"The {disc.kind} is closed."
     if disc.interrupted:
         return "A burn was interrupted on this disc; run `pyro close` first."
     if image and disc.state == "appendable":

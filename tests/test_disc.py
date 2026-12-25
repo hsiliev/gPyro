@@ -38,7 +38,6 @@ class DiscTest(unittest.TestCase):
                 ("BD-R (random recording), blank, 9 MiB free", "cannot be written"),
                 ("profile 0x0050, blank, 9 MiB free", "cannot be written"),
                 ("CD-R, complete, 0 MiB free", "is closed."),
-                ("CD-RW, complete, 0 MiB free", "blank it first"),
                 ("CD-R, in an unknown state, 0 MiB free", "is closed"),
                 ("CD-R, appendable, 9 MiB free\nA burn was interrupted; x", "pyro close"),
                 ("CD-R, blank, 0 MiB free", "does not fit")):
@@ -131,6 +130,30 @@ class PlannedFormatTest(unittest.TestCase):
         for total, udf in ((1, None), (10 ** 9, "1.02"), (8 * 10 ** 9, "1.02"),
                            (10 ** 10, "2.50"), (10 ** 11, "2.50")):
             self.assertEqual(disc.planned_udf(total), udf, total)
+
+
+class BlankingTest(unittest.TestCase):
+    def must(self, info, image=False):
+        return disc.must_blank(disc.parse(info), image)
+
+    def test_which_discs_are_erased_before_a_burn(self):
+        for info in ("CD-RW, complete, 0 MiB free",
+                     "DVD-RW (sequential), in an unknown state, 0 MiB free",
+                     "CD-RW, appendable, 9 MiB free\nA burn was interrupted; x"):
+            self.assertTrue(self.must(info), info)
+        # An image needs the whole disc; files are added to it as a session.
+        appendable = "CD-RW, appendable, 9 MiB free"
+        self.assertEqual((self.must(appendable, True), self.must(appendable)),
+                         (True, False))
+        for info in ("CD-RW, blank, 700 MiB free", "CD-R, complete, 0 MiB free",
+                     "DVD+RW, complete, 4483 MiB free"):
+            self.assertFalse(self.must(info, True), info)
+
+    def test_the_fit_is_that_of_the_erased_disc(self):
+        for info, mib in (("CD-RW, complete, 0 MiB free", 703),
+                          ("DVD-RW (sequential), complete, 0 MiB free", 4489)):
+            self.assertIsNone(problem(info, size=mib * MIB), info)
+            self.assertIn("does not fit", problem(info, size=(mib + 1) * MIB))
 
 
 if __name__ == "__main__":

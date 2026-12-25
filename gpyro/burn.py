@@ -44,6 +44,8 @@ class BurnPage(Gtk.Box):
         self._written = False  # True once only the verification is left.
         self._total = 0  # sectors this burn writes, as pyro counts them
         self._declined = False  # "No" to pyro's question
+        self._then = None  # the burn that follows while the disc is erased
+        self._agreed = False  # to erasing, and so to the burn after it
         self._since = 0  # when the writing or the reading back began
         self._suggesting = False
 
@@ -189,7 +191,11 @@ class BurnPage(Gtk.Box):
         """Fit the settings to the disc."""
         self.speeds.offer(found, self.size)
         # What the disc does not allow is not shown, and cannot stay ticked.
-        for check, allowed in ((self.simulate, disc.can_simulate(found)),
+        erased = self._erases(found)
+        self.start.set_label("Erase and burn" if erased else "Burn")
+        # Erasing is no test.
+        for check, allowed in ((self.simulate,
+                                disc.can_simulate(found) and not erased),
                                (self.keep_open, disc.can_keep_open(found))):
             check.set_visible(allowed)
             if not allowed:
@@ -200,6 +206,14 @@ class BurnPage(Gtk.Box):
                 [udf for _, udf in FORMATS].index(disc.best_udf(found)))
             self._suggesting = False
         self._advise()
+
+    def _erases(self, found):
+        return disc.must_blank(found, "image" in self.source)
+
+    def _erase_note(self):
+        if not self._erases(self._found):
+            return ""
+        return f"The {self._found.kind} will be erased first."
 
     def _advise(self):
         found = self._found
@@ -271,6 +285,7 @@ class BurnPage(Gtk.Box):
         self._looks += 1
         look = self._looks
         self._found = None
+        self.start.set_label("Burn")
         self.settings.set_visible(False)
         self.start.set_sensitive(False)
         self._say_verdict("")
@@ -322,7 +337,7 @@ class BurnPage(Gtk.Box):
                 return
             # An older pyro cannot say: the files alone have to do.
             reason = self._problem(device, size or self.size)
-            self._say_verdict(reason or "")
+            self._say_verdict(reason or self._erase_note())
             self.start.set_sensitive(not reason)
             self._headline("Cannot burn yet" if reason else "Ready to burn",
                            f"{self._what}." if reason else
@@ -371,10 +386,30 @@ class BurnPage(Gtk.Box):
             keep_open=self.keep_open.get_active(),
             speed=self.speeds.speed, **source)
         self.log.get_buffer().set_text("")
+        self._then, self._agreed = None, False
+        if self._erases(self._found):
+            self._erase(args)
+        else:
+            self._run(args, self._on_done, "Preparing…", self._running())
+
+    def _erase(self, burn_args):
+        """Run `pyro blank`; the burn follows."""
+        # A quickly blanked DVD-RW takes one write only.
+        full = (self._found.kind.startswith("DVD")
+                and self.keep_open.get_active())
+        self._then = burn_args
+        self._run(pyro.blank_args(self._device(), full), self._on_erased,
+                  "Erasing the disc…",
+                  "This can take many minutes. The tray is locked.")
+        self.cancel.set_visible(False)  # an erase cannot be stopped
+
+    def _run(self, args, done, headline, detail):
+        """Start pyro and show the disc."""
         try:
-            self.job = pyro.Job(self.program, args, self._on_event, self._on_done)
+            self.job = pyro.Job(self.program, args, self._on_event, done)
         except pyro.PyroError as error:
             self.status.set_label(f"Cannot run pyro: {error}")
+            self._set_running(False)  # it may have been erasing
             return
         self._written = False
         self._simulated = self.simulate.get_active()
@@ -382,7 +417,14 @@ class BurnPage(Gtk.Box):
         self.details.set_expanded(False)
         self._begin()
         self._set_running(True)
-        self._headline("Preparing…", self._running())
+        self._headline(headline, detail)
+
+    def _on_erased(self, status, error):
+        if status or self._declined:
+            self._on_done(status, error)
+            return
+        args, self._then = self._then, None
+        self._run(args, self._on_done, "Preparing…", self._running())
 
     def _running(self):
         return f"{self._what}. The tray is locked."
@@ -391,7 +433,8 @@ class BurnPage(Gtk.Box):
         """A blank drawing and no figures, for a burn about to start."""
         self._total, self._since = 0, GLib.get_monotonic_time()
         self._declined = False
-        free = self._found.free_mib * SECTORS_PER_MIB
+        free = (disc.room(self._found, "image" in self.source)
+                * SECTORS_PER_MIB)
         self.spiral.burnt = spiral.Burnt(capacity=free)
         self._figures(0, "written", "–", ("100%", "buffer"))
         self._show_progress(True)
@@ -453,6 +496,8 @@ class BurnPage(Gtk.Box):
 
     def _on_message(self, text):
         self._append(text)
+        if self._then:
+            return  # what pyro says while erasing adds nothing
         self.detail.set_label(text)
         if match := STARTS_AT.fullmatch(text):
             self.spiral.burnt.start = int(match[1])
@@ -473,15 +518,28 @@ class BurnPage(Gtk.Box):
 
     def _ask(self, warning):
         job = self.job
+        if self._agreed:
+            job.answer(True)  # said with the yes to erasing
+            return
+        erasing = self._then is not None
+        headline, detail = self.status.get_label(), self.detail.get_label()
         self._headline("Waiting for your answer…", self._what + ".")
 
         def answered(yes):
             if self.job is job and job.asking:
                 self._declined = not yes
+                self._agreed = yes and erasing
+                self._headline(headline, detail)
                 job.answer(yes)
 
-        dialogs.confirm(self.window, "Write to the disc?", warning, "Burn",
-                        answered, icon="dialog-warning")
+        if erasing:
+            dialogs.confirm(
+                self.window, "Erase this disc?",
+                f"{warning}\nThe files are then burned to it.",
+                "Erase and burn", answered, icon="dialog-warning")
+        else:
+            dialogs.confirm(self.window, "Write to the disc?", warning, "Burn",
+                            answered, icon="dialog-warning")
 
     def _on_done(self, status, error):
         self.job = None

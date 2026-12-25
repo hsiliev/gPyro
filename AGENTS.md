@@ -118,6 +118,7 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 - Before destroying data it asks `Type yes to continue:` and reads stdin. gPyro
   shows the lines before it in a dialog and answers only what the user chose.
   Do not replace this with `-y`.
+  The one exception to asking is the burn after an erase (see Erasing).
 - Errors are lines starting `pyro: `. Exit status: 0 done, 1 failed, 2 wrong
   usage, 3 written but not verified.
 - SIGINT ends a burn safely and unlocks the tray.
@@ -177,6 +178,15 @@ scale by area, the turns and the angle are not.
 
 `python3-gi-cairo` is needed to draw it.
 
+## Erasing
+
+A burn overwrites and formats overwritable discs by itself. A CD-RW or sequential DVD-RW is
+erased by gPyro when `disc.must_blank` says so: it runs `pyro blank`, whose question becomes
+the one dialog ("Erase this disc?"), then `pyro burn`, and answers that one with the same yes.
+The blank is quick, but full for a DVD-RW to be left open. It cannot be cancelled. A closed
+disc does not tell its size, so the fit is checked against `disc.BLANKABLE` before erasing;
+`pyro burn` may still refuse a smaller one after it has been erased.
+
 ## Packaging
 
 `packaging/build-deb.sh` makes `gpyro_<version>_all.deb`: the code in `/usr/lib/gpyro`, a
@@ -195,8 +205,8 @@ together.
 - The owner has burned a DVD with the application and it worked. CD and Blu-ray burns
   from it have not been reported.
 - Audio CDs and appending to a disc are not offered, nor blanking or formatting on their
-  own, though `pyro` can do them all. A burn overwrites and formats overwritable discs; a
-  closed CD-RW or sequential DVD-RW is refused until `pyro blank` has been run.
+  own, though `pyro` can do them all.
+
 - A compilation cannot create, rename or move folders on the disc.
 
 ## Conventions

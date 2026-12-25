@@ -1,4 +1,5 @@
 import unittest
+import warnings
 
 import tests.hidden  # noqa: F401  (before Gtk)
 
@@ -126,6 +127,13 @@ class DialogTest(unittest.TestCase):
         self.assertIs(dialog.get_focus(), self.button(dialog, "Cancel"))
         action.emit("clicked")
         self.assertEqual(self.answers, [2])
+
+    def test_asking_to_choose_warns_of_nothing(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            self.pick()
+        self.assertEqual([str(w.message) for w in caught
+                          if w.category is not DeprecationWarning], [])
 
     def test_cancelling_a_choice_picks_nothing(self):
         dialog, _ = self.pick()

@@ -108,7 +108,7 @@ def pick(parent, title, detail, choices, on_answer):
 def _radios(choices):
     """A radio button for each choice, with its explanation below the name."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10,
-                  margin_start=66, margin_top=-12)
+                  margin_start=66)
     radios = []
     for choice in choices:
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_start=6)

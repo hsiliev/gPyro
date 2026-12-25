@@ -10,21 +10,61 @@ from gpyro.gauge import COLOURS
 
 
 class Node(GObject.Object):
-    """One file or folder. `entry` is set for what was added to the disc."""
+    """One file or folder. `entry` is set for what was added to the disc;
+    `owner` is that entry and `part` the path in it, for what is inside."""
 
     size_text = GObject.Property(type=str, default="…")
+    state = GObject.Property(type=str, default="")  # see `state`
 
-    def __init__(self, name, path, kind, entry=None, colour=0):
+    def __init__(self, name, path, kind, entry=None, colour=0, owner=None,
+                 part=""):
         super().__init__()
         # A name that is not UTF-8 cannot be shown as it is.
         self.name = name.encode(errors="replace").decode()
         self.path, self.kind, self.entry = path, kind, entry
+        self.owner, self.part = owner or entry, part
+        self.state = state(self)
         self.colour = colour  # of what was added, as in the gauge
         if kind != "folder":
             try:
                 self.size_text = GLib.format_size(os.lstat(path).st_size)
             except OSError:
                 self.size_text = "?"
+
+
+def state(node):
+    """"left" if left out, "inside" if in a folder left out, else ""."""
+    if node.entry or not node.owner:
+        return ""
+    if node.part in node.owner.left_out:
+        return "left"
+    return "inside" if node.owner.is_inside_left_out(node.part) else ""
+
+
+def row_button(node, act):
+    """The cross that takes a row or tile off the disc, or puts it back."""
+    button = Gtk.Button(valign=Gtk.Align.CENTER)
+    button.add_css_class("flat")
+    button.add_css_class("row-button")
+    button.connect("clicked", lambda *_: act(node()))
+    return button
+
+
+def dress(widget, button, node):
+    """Show on a row or tile whether it goes on the disc."""
+    left = node.state != ""
+    struck = None
+    if left:
+        struck = Pango.AttrList()
+        struck.insert(Pango.attr_strikethrough_new(True))
+    widget.name.set_attributes(struck)
+    (widget.add_css_class if left else widget.remove_css_class)("left-out")
+    back = node.state == "left"
+    button.set_icon_name("edit-undo-symbolic" if back
+                         else "window-close-symbolic")
+    button.set_tooltip_text("Put back" if back else "Remove from the disc")
+    button.set_sensitive(node.state != "inside")
+    (button.add_css_class if back else button.remove_css_class)("shown")
 
 
 def added(entry, colour):
@@ -39,7 +79,8 @@ def children(node):
         return None
     store = Gio.ListStore.new(Node)
     for name, path, kind in list_folder(node.path):
-        store.append(Node(name, path, kind))
+        part = f"{node.part}/{name}" if node.part else name
+        store.append(Node(name, path, kind, owner=node.owner, part=part))
     return store
 
 
@@ -54,12 +95,13 @@ def set_icon(image, node):
 
 
 class TreeLine(Gtk.TreeExpander):
-    """The widget of a row. `measure` is asked for the size of a folder."""
+    """The widget of a row. `measure` is asked for the size of a folder, `act`
+    is called when the button at the end of the row is clicked."""
 
-    def __init__(self, measure):
+    def __init__(self, measure, act):
         super().__init__()
         self._measure = measure
-        self._binding = None
+        self._binding = self._node = self._watch = None
         line = Gtk.Box(spacing=8, margin_top=4, margin_bottom=4, margin_end=8)
         self.swatch = Gtk.Box(width_request=10, height_request=10,
                               valign=Gtk.Align.CENTER)
@@ -68,13 +110,19 @@ class TreeLine(Gtk.TreeExpander):
                               ellipsize=Pango.EllipsizeMode.MIDDLE)
         self.size = Gtk.Label()
         self.size.add_css_class("dim-label")
-        for widget in (self.swatch, self.icon, self.name, self.size):
+        self.action = row_button(lambda: self._node, act)
+        for widget in (self.swatch, self.icon, self.name, self.size,
+                       self.action):
             line.append(widget)
         self.set_child(line)
 
     def show_row(self, row):
         node = row.get_item()
         self.set_list_row(row)
+        self._node = node
+        self._watch = node.connect(
+            "notify::state", lambda *_: dress(self, self.action, node))
+        dress(self, self.action, node)
         self.swatch.set_visible(bool(node.entry))
         self.swatch.set_css_classes([f"swatch-{node.colour % len(COLOURS)}"])
         set_icon(self.icon, node)
@@ -88,4 +136,5 @@ class TreeLine(Gtk.TreeExpander):
     def forget_row(self):
         """The widget is about to show another row."""
         self._binding.unbind()
+        self._node.disconnect(self._watch)
         self.set_list_row(None)

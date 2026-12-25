@@ -11,7 +11,7 @@ COMPACT_ICON_SIZE = 24
 class Tile(Gtk.Box):
     """A picture of the kind of file, with its name below, or beside it."""
 
-    def __init__(self, compact=False):
+    def __init__(self, compact=False, act=None):
         super().__init__(spacing=6, margin_top=2 if compact else 6,
                          margin_bottom=2 if compact else 6,
                          margin_start=6, margin_end=6)
@@ -30,10 +30,23 @@ class Tile(Gtk.Box):
             self.name.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
             self.name.set_lines(2)
             self.name.set_justify(Gtk.Justification.CENTER)
-        self.append(self.icon)
-        self.append(self.name)
+        self._node = None
+        self.action = tree.row_button(lambda: self._node, act)
+        if compact:
+            for widget in (self.icon, self.name, self.action):
+                self.append(widget)
+        else:
+            # The button sits in the picture's corner.
+            picture = Gtk.Overlay(child=self.icon)
+            self.action.set_halign(Gtk.Align.END)
+            self.action.set_valign(Gtk.Align.START)
+            picture.add_overlay(self.action)
+            self.append(picture)
+            self.append(self.name)
 
     def show_node(self, node):
+        self._node = node
+        tree.dress(self, self.action, node)
         tree.set_icon(self.icon, node)
         self.name.set_label(node.name)
         self.set_tooltip_text(node.path if node.entry else None)
@@ -42,9 +55,9 @@ class Tile(Gtk.Box):
 class Grid(Gtk.Box):
     """`top` holds what was added; folders are gone into and left again."""
 
-    def __init__(self, top, on_selection):
+    def __init__(self, top, act):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self._top = top
+        self._top, self._act = top, act
         self._inside = []  # the folders gone into, outermost first
         self.bar = Gtk.Box(spacing=8, margin_top=4, margin_start=4)
         self.up = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Back up")
@@ -54,7 +67,6 @@ class Grid(Gtk.Box):
         self.bar.append(self.where)
         self.append(self.bar)
         self.selection = Gtk.MultiSelection.new(top)
-        self.selection.connect("selection-changed", lambda *_: on_selection())
         # In compact view these are the most rows, not columns.
         self.view = Gtk.GridView(model=self.selection, max_columns=200)
         self.set_compact(False)
@@ -65,7 +77,8 @@ class Grid(Gtk.Box):
     def set_compact(self, compact):
         """Big tiles fill rows; compact ones fill columns, top to bottom."""
         factory = Gtk.SignalListItemFactory()
-        factory.connect("setup", lambda _, item: item.set_child(Tile(compact)))
+        factory.connect("setup", lambda _, item: item.set_child(
+            Tile(compact, self._act)))
         factory.connect("bind", lambda _, item: item.get_child().show_node(item.get_item()))
         self.view.set_orientation(Gtk.Orientation.HORIZONTAL if compact
                                   else Gtk.Orientation.VERTICAL)
@@ -74,6 +87,10 @@ class Grid(Gtk.Box):
     def home(self):
         """Show what was added."""
         self._show([])
+
+    def reload(self):
+        """Show the same folder again, as it is now."""
+        self._show(self._inside)
 
     def _on_activate(self, _view, position):
         node = self.selection.get_item(position)

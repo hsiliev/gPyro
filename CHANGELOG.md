@@ -9,6 +9,11 @@ Each release takes its notes from here: add a section `## <version>` before tagg
 - Erases a used CD-RW or DVD-RW before writing it, after asking, instead of
   refusing it.
 - Points out in orange a drive buffer that has fallen under 10% while writing.
+- Leaves out files or folders inside an added folder: they stay listed, struck
+  through, with a button to put them back. Your own files are not touched.
+- Removes with a cross on the row or tile, or the Delete key, with Undo.
+
+A compilation saved with parts left out does not open in 0.1.0.
 
 **Install**
 

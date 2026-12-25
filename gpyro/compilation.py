@@ -2,6 +2,7 @@
 
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 
 SUFFIX = ".gpyro"
@@ -16,12 +17,32 @@ class CompilationError(Exception):
 class Entry:
     source: str  # an absolute path on this computer
     target: str  # the name in the root folder of the disc
+    # Parts of the folder that stay off the disc, as "folder/name" in it.
+    left_out: list = field(default_factory=list)
+
+    def leave_out(self, part):
+        if part not in self.left_out:
+            self.left_out.append(part)
+
+    def put_back(self, part):
+        self.left_out.remove(part)
+
+    def is_inside_left_out(self, part):
+        """Whether a folder above `part` is left out."""
+        return any(part.startswith(f"{other}/") for other in self.left_out)
+
+    def outermost(self):
+        """What is left out, without what goes with a folder above it."""
+        return [part for part in self.left_out
+                if not self.is_inside_left_out(part)]
 
 
 @dataclass
 class Compilation:
     volume: str = "DATA"
     entries: list = field(default_factory=list)
+    # An empty folder, for pyro to make one of: made when first needed.
+    _empty: object = field(default=None, repr=False, compare=False)
 
     def add(self, path):
         """Add a file or folder and return its Entry."""
@@ -48,11 +69,36 @@ class Compilation:
         missing = [e.source for e in self.entries if not os.path.lexists(e.source)]
         if missing:
             raise CompilationError("no longer there: " + ", ".join(missing))
-        return [f"{e.source}=/{e.target}" for e in self.entries]
+        return [f"{source}=/{target}" for entry in self.entries
+                for source, target in self._pieces(
+                    entry, entry.source, entry.target, "")]
+
+    def _pieces(self, entry, source, target, part):
+        """[(source, target)] that put `part` of the entry on the disc."""
+        if not any(out == part or out.startswith(f"{part}/") or not part
+                   for out in entry.left_out):
+            return [(source, target)]
+        pieces = []
+        for name, path, kind in _inside(source):
+            below = f"{part}/{name}" if part else name
+            if below in entry.left_out:
+                continue
+            pieces += self._pieces(entry, path,
+                                   f"{target}/{name.replace('=', '_')}", below)
+        # Nothing of it is wanted, but the folder itself is.
+        return pieces or [(self._an_empty_folder(), target)]
+
+    def _an_empty_folder(self):
+        self._empty = self._empty or tempfile.TemporaryDirectory(prefix="gpyro-")
+        return self._empty.name
 
     def save(self, path):
-        data = {"version": 2, "volume": self.volume,
-                "entries": [vars(e) for e in self.entries]}
+        entries = [vars(e) if e.left_out else
+                   {"source": e.source, "target": e.target}
+                   for e in self.entries]
+        # Version 3 is needed only to leave parts out.
+        version = 3 if any(e.left_out for e in self.entries) else 2
+        data = {"version": version, "volume": self.volume, "entries": entries}
         temporary = f"{path}.part"
         with open(temporary, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=2)
@@ -64,9 +110,10 @@ class Compilation:
             with open(path, encoding="utf-8") as file:
                 data = json.load(file)
             # Version 1 also stored a file system; the disc decides that now.
-            if data["version"] not in (1, 2):
+            if data["version"] not in (1, 2, 3):
                 raise CompilationError(f"{path}: made by a newer gPyro")
-            entries = [Entry(e["source"], e["target"]) for e in data["entries"]]
+            entries = [Entry(e["source"], e["target"], e.get("left_out", []))
+                       for e in data["entries"]]
             result = cls(data["volume"], entries)
             if (not isinstance(result.volume, str)
                     or not all(_valid(e) for e in entries)
@@ -80,7 +127,31 @@ class Compilation:
 def _valid(entry):
     return (isinstance(entry.source, str) and os.path.isabs(entry.source)
             and isinstance(entry.target, str) and entry.target not in ("", ".", "..")
-            and "/" not in entry.target and "=" not in entry.target)
+            and "/" not in entry.target and "=" not in entry.target
+            and isinstance(entry.left_out, list)
+            and all(map(_is_part, entry.left_out)))
+
+
+def _is_part(part):
+    """Whether it names something inside a folder, and nothing outside."""
+    return (isinstance(part, str)
+            and not {"", ".", ".."}.intersection(part.split("/")))
+
+
+def _inside(folder):
+    """What a folder holds, to give to pyro; unlike for showing it, nothing
+    may be lost without a word."""
+    try:
+        os.listdir(folder)
+    except OSError as error:
+        raise CompilationError(f"cannot read {folder}: {error}") from error
+    found = list_folder(folder)
+    for _, path, _ in found:
+        try:
+            path.encode()
+        except UnicodeEncodeError:
+            raise CompilationError(f"{path!r}: the name is not valid UTF-8")
+    return found
 
 
 def is_image(path):

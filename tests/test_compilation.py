@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -76,6 +77,74 @@ class CompilationTest(unittest.TestCase):
     def test_size(self):
         self.assertEqual(size_of(self.folder), 3)
         self.assertEqual(size_of(os.path.join(self.folder, "gone")), 0)
+
+
+class LeaveOutTest(unittest.TestCase):
+    """Parts of an added folder stay off the disc; nothing is deleted."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = os.path.realpath(folder.name)
+        for name in ("p/day=1/a", "p/day=1/b", "p/day2/c", "p/notes"):
+            os.makedirs(os.path.dirname(f"{self.root}/{name}"), exist_ok=True)
+            with open(f"{self.root}/{name}", "w") as file:
+                file.write(name)
+        self.compilation = Compilation()
+        self.entry = self.compilation.add(f"{self.root}/p")
+
+    def given(self):
+        """What pyro is given: (source in the test's folder, path on the disc)."""
+        pairs = (argument.rsplit("=", 1) for argument in
+                 self.compilation.arguments())
+        return sorted((os.path.relpath(source, self.root)
+                       if source.startswith(self.root) else "empty", target)
+                      for source, target in pairs)
+
+    def test_the_rest_of_the_folder_is_given_piece_by_piece(self):
+        self.entry.leave_out("day=1/a")
+        # "=" cannot be in a name on the disc.
+        self.assertEqual(self.given(), [("p/day2", "/p/day2"),
+                                        ("p/day=1/b", "/p/day_1/b"),
+                                        ("p/notes", "/p/notes")])
+        self.assertTrue(os.path.exists(f"{self.root}/p/day=1/a"))
+
+    def test_put_back_it_is_the_whole_folder_again(self):
+        self.entry.leave_out("notes")
+        self.entry.put_back("notes")
+        self.assertEqual(self.given(), [("p", "/p")])
+
+    def test_a_folder_emptied_is_still_on_the_disc(self):
+        self.entry.leave_out("day2/c")
+        self.assertIn(("empty", "/p/day2"), self.given())
+
+    def test_what_is_inside_a_folder_left_out_goes_with_it(self):
+        self.entry.leave_out("day=1/a")
+        self.entry.leave_out("day=1")
+        self.assertEqual(self.entry.outermost(), ["day=1"])
+        self.assertTrue(self.entry.is_inside_left_out("day=1/a"))
+        self.assertEqual(self.given(), [("p/day2", "/p/day2"),
+                                        ("p/notes", "/p/notes")])
+
+    def test_it_is_saved_and_loaded(self):
+        path = f"{self.root}/x.gpyro"
+        self.compilation.save(path)
+        with open(path) as file:
+            self.assertEqual(json.load(file)["version"], 2)  # older gPyro reads it
+        self.entry.leave_out("day2")
+        self.compilation.save(path)
+        with open(path) as file:
+            self.assertEqual(json.load(file)["version"], 3)
+        self.assertEqual(Compilation.load(path).entries[0].left_out, ["day2"])
+
+    def test_only_paths_inside_the_folder_are_taken(self):
+        path = f"{self.root}/x.gpyro"
+        for bad in ('"../x"', '"/etc"', '""', "1"):
+            with open(path, "w") as file:
+                file.write('{"version":3,"volume":"V","entries":[{"source":"/a",'
+                           f'"target":"a","left_out":[{bad}]}}]}}')
+            with self.assertRaises(CompilationError, msg=bad):
+                Compilation.load(path)
 
 
 if __name__ == "__main__":

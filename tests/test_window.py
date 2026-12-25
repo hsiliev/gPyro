@@ -163,7 +163,7 @@ class WindowTest(unittest.TestCase):
 
     def shown(self, row):
         """What the line of a row says."""
-        widget = TreeLine(lambda node: None)
+        widget = TreeLine(lambda node: None, lambda node: None)
         widget.show_row(row)
         return (widget.name.get_label(), widget.get_tooltip_text(),
                 widget.size.get_label(), icon_names(widget.icon))
@@ -201,7 +201,7 @@ class WindowTest(unittest.TestCase):
         editor = self.editor()
         editor.add_paths([self.folder_of_drivers()])
         net = self.rows(editor)[1]
-        line = TreeLine(editor.measure)
+        line = TreeLine(editor.measure, editor.act)
         line.show_row(net)
         wait_until(lambda: line.size.get_label() == "5 bytes")
         line.forget_row()
@@ -247,16 +247,23 @@ class WindowTest(unittest.TestCase):
         tile.show_node(editor.grid.selection.get_item(2))
         self.assertEqual(tile.icon.get_icon_name(), "emblem-symbolic-link")
 
-    def test_remove_works_on_what_was_added_in_the_grid_too(self):
+    def press_delete(self, editor):
+        keys = next(c for c in editor.views.observe_controllers()
+                    if isinstance(c, Gtk.EventControllerKey))
+        return keys.emit("key-pressed", Gdk.KEY_Delete, 0, 0)
+
+    def test_delete_removes_in_the_grid_and_leaves_out_what_is_inside(self):
         editor = self.grid_of_drivers()
-        editor.grid.selection.select_item(0, True)
-        self.assertTrue(editor.remove.get_visible())
         editor.grid.view.emit("activate", 0)
-        editor.grid.selection.select_item(0, True)
-        self.assertFalse(editor.remove.get_visible())
+        editor.grid.selection.select_item(1, True)  # readme.txt
+        self.press_delete(editor)
+        self.assertEqual(editor.compilation.entries[0].left_out, ["readme.txt"])
+        self.assertEqual(self.tiles(editor), ["net", "readme.txt", "shortcut"])
+        self.assertEqual(editor.grid.where.get_label(), "Drivers")
+        self.assertEqual(editor.grid.selection.get_item(1).state, "left")
         editor.grid.up.emit("clicked")
         editor.grid.selection.select_item(0, True)
-        editor.remove.emit("clicked")
+        self.press_delete(editor)
         self.assertEqual((self.names(editor), self.tiles(editor)), ([], []))
 
     def test_what_is_added_shows_in_the_grid_at_once(self):
@@ -281,7 +288,7 @@ class WindowTest(unittest.TestCase):
         editor = self.window.page
         self.assertFalse(editor.dirty)
         editor.selection.select_item(0, True)
-        editor.remove.emit("clicked")
+        self.press_delete(editor)
         self.assertTrue(editor.dirty)
 
     def test_compact_view_has_small_icons_in_columns(self):
@@ -309,7 +316,7 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(editor.compact_button.get_active())
         editor.add_paths([self.file("a.txt")])
         editor.grid.selection.select_item(0, True)
-        editor.remove.emit("clicked")
+        self.press_delete(editor)
         self.assertEqual(self.names(editor), [])
 
     def test_adding_more_leaves_open_folders_open(self):
@@ -319,17 +326,90 @@ class WindowTest(unittest.TestCase):
         editor.add_paths([self.file("a.txt")])
         self.assertIn((2, "eth.bin"), self.tree(editor))
 
-    def test_only_what_was_added_can_be_removed(self):
+    def drivers(self):
         editor = self.editor()
         editor.add_paths([self.folder_of_drivers()])
-        editor.selection.select_item(1, True)  # a folder inside
-        self.assertFalse(editor.remove.get_visible())
-        editor.selection.select_item(0, True)
-        self.assertTrue(editor.remove.get_visible())
-        editor.remove.emit("clicked")
-        self.assertEqual((self.names(editor), self.tree(editor)), ([], []))
-        self.assertTrue(editor.hint.get_visible())
+        wait_until(lambda: "counting" not in editor.total.get_label())
+        return editor
 
+    def lines(self, editor):
+        """The line of each row, as the list would show it."""
+        lines = []
+        for row in self.rows(editor):
+            line = TreeLine(editor.measure, editor.act)
+            line.show_row(row)
+            lines.append(line)
+        return lines
+
+    def test_a_part_of_a_folder_is_struck_through_and_can_be_put_back(self):
+        editor = self.drivers()
+        whole = editor.total.get_label()
+        readme = self.lines(editor)[2]
+        self.assertEqual(readme.name.get_label(), "readme.txt")
+        self.assertEqual(readme.action.get_tooltip_text(), "Remove from the disc")
+        readme.action.emit("clicked")
+        readme = self.lines(editor)[2]
+        self.assertTrue(readme.has_css_class("left-out"))
+        self.assertIn("strikethrough", readme.name.get_attributes().to_string())
+        self.assertEqual((readme.action.get_icon_name(),
+                          readme.action.get_tooltip_text()),
+                         ("edit-undo-symbolic", "Put back"))
+        wait_until(lambda: editor.total.get_label() != whole)
+        self.assertTrue(editor.dirty)
+        self.assertFalse(editor.undo.get_visible())  # it is there to see
+        readme.action.emit("clicked")
+        self.assertEqual(editor.total.get_label(), whole)
+        self.assertFalse(self.lines(editor)[2].has_css_class("left-out"))
+        self.assertIsNone(self.lines(editor)[2].name.get_attributes())
+
+    def test_what_is_in_a_folder_left_out_is_struck_without_a_button(self):
+        editor = self.drivers()
+        self.lines(editor)[1].action.emit("clicked")  # the folder "net"
+        self.rows(editor)[1].set_expanded(True)
+        inside = self.lines(editor)[2]
+        self.assertEqual(inside.name.get_label(), "eth.bin")
+        self.assertTrue(inside.has_css_class("left-out"))
+        self.assertFalse(inside.action.get_sensitive())
+
+    def test_the_sizes_are_of_what_goes_on_the_disc(self):
+        editor = self.drivers()
+        folder = self.rows(editor)[0].get_item()
+        whole = folder.size_text
+        self.lines(editor)[2].action.emit("clicked")
+        wait_until(lambda: folder.size_text != whole)
+        editor.burn.emit("clicked")
+        # Without readme.txt: the other file, and the link itself.
+        self.assertEqual(self.window.page.size, sum(
+            os.lstat(self.path(f"Drivers/{name}")).st_size
+            for name in ("net/eth.bin", "shortcut")))
+
+    def test_what_was_added_is_removed_and_can_be_brought_back(self):
+        editor = self.drivers()
+        editor.add_paths([self.file("a.txt")])
+        self.lines(editor)[0].action.emit("clicked")
+        self.assertEqual(self.names(editor), ["a.txt"])
+        self.assertTrue(editor.undo.get_visible())
+        self.assertEqual(editor.undone.get_label(), "Removed Drivers")
+        editor.undo_button.emit("clicked")
+        self.assertEqual(self.names(editor), ["Drivers", "a.txt"])
+        self.assertEqual(self.tree(editor)[0], (0, "Drivers"))
+        self.assertFalse(editor.undo.get_visible())
+
+    def test_adding_takes_the_undo_away(self):
+        editor = self.drivers()
+        self.lines(editor)[0].action.emit("clicked")
+        editor.add_paths([self.file("a.txt")])
+        self.assertFalse(editor.undo.get_visible())
+
+    def test_what_was_left_out_shows_after_opening_again(self):
+        compilation = Compilation()
+        compilation.add(self.folder_of_drivers()).leave_out("readme.txt")
+        compilation.save(self.path("part.gpyro"))
+        self.window.open_file(self.path("part.gpyro"))
+        editor = self.window.page
+        wait_until(lambda: "counting" not in editor.total.get_label())
+        self.assertEqual(self.rows(editor)[2].get_item().state, "left")
+        self.assertFalse(editor.dirty)
 
     def saved(self, name):
         path = self.path(name)
@@ -410,7 +490,7 @@ class WindowTest(unittest.TestCase):
         wait_until(lambda: "counting" not in editor.total.get_label())
         self.assertIn("1 item, 3 bytes.", editor.total.get_label())
         editor.selection.select_item(0, True)
-        editor.remove.emit("clicked")
+        self.press_delete(editor)
         self.assertEqual(self.names(editor), [])
         self.assertFalse(editor.burn.get_sensitive())
 
@@ -859,7 +939,7 @@ class WindowTest(unittest.TestCase):
         editor.add_paths([self.folder_of_drivers(), self.file("a.txt")])
         colours = []
         for row in self.rows(editor):
-            line = TreeLine(lambda node: None)
+            line = TreeLine(lambda node: None, lambda node: None)
             line.show_row(row)
             colours.append(line.swatch.get_css_classes()
                            if line.swatch.get_visible() else None)

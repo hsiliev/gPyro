@@ -42,6 +42,11 @@ holds the files is marked; click one to keep it. Drag files over an empty disc a
 drive opens its tray. Name the disc, then burn or save the compilation. On the burn
 screen the disc format is chosen to suit the disc; you can change it.
 
+The cross at the end of a row or on a tile, or the Delete key, takes something off
+the disc; your files stay where they are. What you added is removed, with a few
+seconds to undo. A part of an added folder stays listed, struck through, with a
+button to put it back.
+
 The arrow button in the header bar saves the compilation (Ctrl+S). The menu has
 **New** (Ctrl+N) and **Open…** (Ctrl+O), which opens a saved
 `.gpyro` compilation, or an `.iso` or `.img` image to burn. A compilation or
@@ -68,8 +73,7 @@ runs as a separate process, so a crash of the window does not stop a burn.
 
 - Audio CDs and appending to a disc.
 - Blanking or formatting on its own.
-- Creating, renaming or moving folders inside a compilation, or leaving out
-  part of an added folder.
+- Creating, renaming or moving folders inside a compilation.
 
 ## Development checks
 

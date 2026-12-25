@@ -61,7 +61,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/app.py` | `Gtk.Application`, menu actions, icon |
 | `gpyro/window.py` | Main window: the compilation with the burn page over it; menu New and Open; unsaved and busy guards; what a drop on an empty compilation does (`open_dropped`) |
 | `gpyro/editor.py` | Files and folders of a data disc |
-| `gpyro/tree.py` | The rows of the editor's tree. Only top rows are entries and can be removed; what is below a folder is read from disk when it is opened |
+| `gpyro/tree.py` | The rows of the editor's tree; what is below a folder is read from disk when it is opened. The cross or "Put back" button of rows and tiles |
 | `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; there are no saved preferences |
 | `gpyro/hint.py` | The empty compilation: the drive, whose tray opens while files are dragged over |
 | `gpyro/drive.py` | Draws the drive from the icon, moving the parts it names `tray`, `shadow` and `ground`: keep those ids |
@@ -131,12 +131,20 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 `.gpyro` files are JSON:
 
 ```json
-{"version": 2, "volume": "DATA",
- "entries": [{"source": "/home/me/photos", "target": "photos"}]}
+{"version": 3, "volume": "DATA",
+ "entries": [{"source": "/home/me/photos", "target": "photos",
+              "left_out": ["2019/raw"]}]}
 ```
 
-Every target is a name in the root folder of the disc. A change of the format needs a new
-`version`, and old files should still load: version 1 also had `udf`, which is ignored.
+Every target is a name in the root folder of the disc. `left_out` names files and folders
+inside the source that stay off the disc. A file with nothing left out is saved as version 2,
+without it, so that 0.1.0 opens it. A change of the format needs a new `version`, and old
+files should still load: version 1 also had `udf`, which is ignored.
+
+`pyro` cannot exclude, so `Compilation.arguments` lists the rest of such a folder piece by
+piece, and gives an empty temporary folder for one with nothing left in it. Only the folders
+above something left out are expanded, but one with many thousands of files could exceed the
+system's limit on arguments.
 
 ## Planning for a disc
 

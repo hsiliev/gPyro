@@ -8,10 +8,12 @@ import re
 
 from gi.repository import GLib, Gtk
 
-from gpyro import buffer, dialogs, disc, mounts, pyro, speeds, spiral
+from gpyro import buffer, dialogs, disc, media, mounts, pyro, speeds, spiral
 
 # Where the kernel says what the drives can do.
 DRIVE_TABLE = "/proc/sys/dev/cdrom/info"
+# How often to ask the kernel whether the disc in the drive has changed.
+POLL_MS = 1500
 CHOOSE = "Choose a drive…"
 SECTOR = 2048
 SECTORS_PER_MIB = (1 << 20) // SECTOR
@@ -72,6 +74,7 @@ class BurnPage(Gtk.Box):
         self._agreed = False  # to erasing, and so to the burn after it
         self._wipes = False  # this burn erases the disc first
         self._needed = self.size  # bytes of the image, as last measured
+        self._media = None  # the kernel's drive status at the last disc read
         self._buffer = buffer.Watch()
         self._since = 0  # when the writing or the reading back began
         self._suggesting = False
@@ -104,6 +107,7 @@ class BurnPage(Gtk.Box):
         body.append(self.progress)
         self.append(self._bottom())
         self._read_drives()
+        GLib.timeout_add(POLL_MS, self._watch_media)
 
     def _progress(self):
         """What is shown of a burn: the disc and three figures."""
@@ -328,12 +332,28 @@ class BurnPage(Gtk.Box):
             self.disc.set_label("")
             return
         self.disc.set_label("Reading the disc…")
+        self._media = media.status(device)  # the change the poller watches from
 
         def done(text):
             if look == self._looks and not self.busy:
                 self._judge(device, text)
 
         pyro.disc_info(self.program, device, done)
+
+    def _watch_media(self):
+        """Read the disc again, without a Refresh, once the kernel says the one
+        in the drive has changed: a disc put in and the tray closed, or taken
+        out. Cheap; the disc itself is still identified by pyro. Off while a
+        burn runs, so the device is left alone, and gone once the page is."""
+        if self.get_root() is None:
+            return False
+        device = self._device()
+        if device and not self.busy:
+            now = media.status(device)
+            if now is not None and now != self._media:
+                self._media = now
+                self._read_disc()
+        return True
 
     def _headline(self, headline, detail):
         """How things stand."""

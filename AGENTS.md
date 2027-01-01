@@ -77,6 +77,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/dialogs.py` | Questions and errors in Mint 27's layout (GTK 4's `AlertDialog` still has the old one); file dialogs and drops |
 | `gpyro/compilation.py` | The compilation model and `.gpyro` files |
 | `gpyro/mounts.py` | Whether the disc of a drive is mounted, and unmounting it; no GTK. Burn asks first |
+| `gpyro/media.py` | The kernel's cheap drive status (a `CDROM_DRIVE_STATUS` ioctl); no GTK, no pyro. Only tells the burn page that the disc changed, so it reads it again with pyro |
 | `gpyro/pyro.py` | Runs the `pyro` program and reads what it prints |
 | `gpyro/icons/` | Application icon, in a `hicolor` tree (GTK 4 needs one): hand-drawn, in the colours of the sibling projects |
 | `packaging/` | `.deb` build script, control file, desktop entry |
@@ -154,8 +155,11 @@ system's limit on arguments.
 
 ## Planning for a disc
 
-The editor reads no drive. The files are planned for the smallest disc of `disc.LADDER`
-(CD to BD XL) that holds them; a disc clicked under the bar is kept until clicked again.
+The editor reads no drive. Folder sizes are counted off the main loop (`size_of`), which
+raises if a folder cannot be read through (a busy removable drive, say) rather than returning
+too small a total; the editor then leaves the row at "…" and tries again with a short backoff,
+so a momentary failure is never cached as `0`. The files are planned for the smallest disc of
+`disc.LADDER` (CD to BD XL) that holds them; a disc clicked under the bar is kept until clicked again.
 The bar runs through all six discs, each a sixth of its width (`disc.along`), so it is not
 to scale. An empty compilation starts at CD. "Burn…" is off while the files are too big
 for the disc marked. The burn page checks the real disc. Whether `pyro` can burn a BD XL
@@ -165,7 +169,11 @@ is unknown.
 
 The order is: drive (preselected only when there is one), then the disc is read with
 `pyro info`, then `disc.problem` either says why it cannot take the job or the settings are
-shown, proposed to fit the disc. `disc.py` mirrors `check_disc` and the size check of
+shown, proposed to fit the disc. While the page is up and no burn is running, it polls the
+kernel's cheap drive status (`media.status`, every `burn.POLL_MS`); when that changes — a disc
+put in and the tray closed, or one taken out — it reads the disc again with `pyro`, so the
+user need not press Refresh. The disc is still identified only by `pyro`. The poll stops once
+the page is left (`_watch_media` returns False when the page has no root). `disc.py` mirrors `check_disc` and the size check of
 libpyro's `burn.rs`: change them together.
 
 The editor and the burn page compare the size of the image, not of the files:

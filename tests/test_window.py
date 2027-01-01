@@ -16,9 +16,11 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from gpyro import burn, dialogs, disc, mounts  # noqa: E402
+from gpyro import burn, dialogs, disc, editor as editor_module  # noqa: E402
+from gpyro import media, mounts  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
+from gpyro.compilation import size_of as real_size_of  # noqa: E402
 from gpyro.editor import EditorPage  # noqa: E402
 from gpyro.grid import Tile  # noqa: E402
 from gpyro.tree import Node, TreeLine, dress  # noqa: E402
@@ -219,6 +221,30 @@ class WindowTest(unittest.TestCase):
         line.show_row(net)
         wait_until(lambda: line.size.get_label() == "5 bytes")
         line.forget_row()
+
+    def test_a_folder_that_was_busy_is_measured_again_not_left_at_zero(self):
+        # A drive busy for a moment once cached the folder at 0 for good; now
+        # the reading fails loudly and is tried again, reaching the real size.
+        editor = self.editor()
+        folder = self.folder_of_drivers()
+        top = os.path.realpath(folder)
+        failed = []
+
+        def flaky(path):
+            if path == top and not failed:
+                failed.append(path)
+                raise OSError("the drive is busy")
+            return real_size_of(path)
+
+        patch = mock.patch.object(editor_module, "size_of", flaky)
+        patch.start()
+        self.addCleanup(patch.stop)
+        editor.add_paths([folder])
+        node = editor.top.get_item(0)
+        want = GLib.format_size(real_size_of(top))
+        self.assertEqual(node.size_text, "…")  # never a wrong 0 meanwhile
+        wait_until(lambda: node.size_text == want)
+        self.assertEqual(failed, [top])  # it really did fail the first time
 
     def tiles(self, editor):
         model = editor.grid.selection
@@ -712,6 +738,28 @@ class WindowTest(unittest.TestCase):
         wait_until(lambda: "DVD+RW" in page.disc.get_label())
         page.start.emit("clicked")
         return page
+
+    def test_a_disc_put_in_is_shown_without_a_refresh(self):
+        # No disc at first; the user puts one in and closes the tray, and gPyro
+        # reads it on its own, the kernel status having changed.
+        self.file("pyro.disc", "no disc, or one the drive cannot identify")
+        present = [media.CDS_DISC_OK - 3]  # a "no disc" status, not disc-ok
+        with mock.patch.object(burn, "POLL_MS", 30), \
+                mock.patch.object(burn.media, "status", lambda device: present[0]):
+            self.window.show_burn(image=self.file("a.iso"))
+            page = self.window.page
+            wait_until(lambda: "Insert a disc" in page.verdict.get_label())
+            os.remove(self.path("pyro.disc"))  # a disc is now in the drive
+            present[0] = media.CDS_DISC_OK     # and the tray is closed
+            wait_until(lambda: "DVD+RW" in page.disc.get_label())
+
+    def test_the_disc_watch_stops_once_the_burn_page_is_left(self):
+        self.window.show_burn(image=self.file("a.iso"))
+        page = self.window.page
+        self.assertTrue(page._watch_media())   # it keeps watching while shown
+        self.window.go_back()
+        self.assertIsInstance(self.window.page, EditorPage)
+        self.assertFalse(page._watch_media())  # and stops once the page is gone
 
     def test_a_burn_shows_how_it_ends(self):
         for status, said in ((0, "Burned and verified"),

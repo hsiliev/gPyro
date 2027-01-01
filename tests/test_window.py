@@ -1637,8 +1637,10 @@ class WindowTest(unittest.TestCase):
         page.start.emit("clicked")
         wait_until(lambda: page.percent.get_label() == "40%")
         self.assertEqual(page.spiral.burnt.head, 800)  # the laser, as burning
-        self.assertTrue(page.watch.get_visible())
-        self.assertEqual(page.problems_head.get_label(), "No problems so far")
+        # Nothing takes room for problems until there is one.
+        self.assertTrue(page.file_line.get_visible())
+        self.assertFalse(page.watch.get_visible())
+        self.assertEqual(page.graph.get_content_height(), 150)
 
         def pyro_says(text):
             for event in pyro.Parser().feed(text):
@@ -1647,12 +1649,16 @@ class WindowTest(unittest.TestCase):
         pyro_says("\nfile: a/1.jpg\n\nunreadable: a/1.jpg\n\nfile: a/2.jpg\n"
                   "\nonly on the disc: x\n\ndiffers: b\n")
         self.assertEqual(page.current.get_label(), "a/2.jpg")
+        self.assertTrue(page.watch.get_visible())
+        self.assertLess(page.graph.get_content_height(), 150)  # makes room
+        self.assertLess(page.spiral.get_content_height(), 150)
         self.assertEqual(page.problems_head.get_label(), "Problems (2)")
         self.assertEqual(self.problems(page), [("a/1.jpg", "cannot be read"),
                                                ("b", "different")])
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
         self.assertFalse(page.watch.get_visible())
+        self.assertFalse(page.file_line.get_visible())
         self.assertIsNone(page.spiral.burnt.head)
 
     def test_a_second_check_begins_with_no_problems(self):
@@ -1666,6 +1672,9 @@ class WindowTest(unittest.TestCase):
         wait_until(page.start.get_sensitive)
         page.start.emit("clicked")
         self.assertEqual((self.problems(page), page.current.get_label()), ([], ""))
+        self.assertFalse(page.watch.get_visible())
+        self.assertEqual((page.graph.get_content_height(),
+                          page.spiral.get_content_height()), (150, 150))
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
 

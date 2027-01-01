@@ -20,9 +20,9 @@ def burnt():
     return made
 
 
-def drawn(made, hover=None):
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, WIDE, HIGH)
-    graph.draw(cairo.Context(surface), WIDE, HIGH, made, hover)
+def drawn(made, hover=None, high=HIGH):
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, WIDE, high)
+    graph.draw(cairo.Context(surface), WIDE, high, made, hover)
     data = bytes(surface.get_data())
 
     def colour(x, y):
@@ -61,6 +61,16 @@ class GraphTest(unittest.TestCase):
         self.assertEqual(graph.top(burnt()), 10)
         self.assertEqual(graph.top(spiral.Burnt()), 2)
         self.assertEqual(graph.top(spiral.Burnt(chosen=2.4)), 4)
+
+    def test_a_low_graph_has_fewer_lines_so_their_figures_fit(self):
+        made = spiral.Burnt()
+        made.reading.samples = [(1, 10.0)]  # a scale up to 12x, at the hub
+        colour = drawn(made, high=96)
+        x = graph.LEFT + 40
+        lines = [y for y in range(96 - graph.BOTTOM + 1)
+                 if colour(x, y) != graph.PAPER and colour(x, y - 1) == graph.PAPER]
+        self.assertGreater(len(lines), 1)
+        self.assertGreaterEqual(min(b - a for a, b in zip(lines, lines[1:])), 14)
 
     def test_what_is_under_the_pointer_is_said(self):
         made = burnt()

@@ -4,6 +4,7 @@ The hub is at the left and the rim at the right, as far as the disc holds. The
 strip below has the colours of the drawing of the disc.
 """
 
+import math
 from bisect import bisect_left
 
 import gi
@@ -15,6 +16,7 @@ from gpyro import rate, spiral  # noqa: E402
 from gpyro.i18n import _  # noqa: E402
 
 LEFT, EDGE, TOP, BOTTOM, STRIP = 34, 12, 6, 32, 8
+FIGURE = 14  # pixels a line of the scale's figures takes
 PAPER, LINE, DIM, EDGED = "#ffffff", "#e4e3e9", "#6d687c", "#a97c00"
 
 
@@ -83,7 +85,9 @@ class _Plot:
 
 def _scale(plot):
     plot.box(LEFT, TOP, plot.width, plot.height, PAPER)
-    step = 2 * max(1, plot.top // 10)
+    # Even numbers, no closer than their figures are high.
+    step = 2 * max(1, plot.top // 10,
+                   math.ceil(plot.top * FIGURE / plot.height / 2))
     for speed in range(0, plot.top + 1, step):
         y = plot.y(speed)
         plot.path([(LEFT, y), (LEFT + plot.width, y)], LINE, 1)
@@ -156,8 +160,11 @@ def draw(context, width, height, burnt, pointer=None):
         _pointed(plot, pointer)
 
 
+HEIGHT = 150  # pixels
+
+
 class Graph(Gtk.DrawingArea):
-    def __init__(self, height=150):
+    def __init__(self, height=HEIGHT):
         super().__init__(content_height=height, hexpand=True)
         self.burnt = spiral.Burnt()
         self.pointer = None

@@ -15,8 +15,6 @@ DE = {
         "fehlt",
     "Problems ({count})":
         "Probleme ({count})",
-    "No problems so far":
-        "Bisher keine Probleme",
     "Read at {speed} on average.":
         "Im Mittel mit {speed} gelesen.",
     # Checking a disc
@@ -324,8 +322,6 @@ FR = {
         "absent",
     "Problems ({count})":
         "Problèmes ({count})",
-    "No problems so far":
-        "Aucun problème pour l’instant",
     "Read at {speed} on average.":
         "Lu à {speed} en moyenne.",
     # Checking a disc
@@ -622,8 +618,6 @@ RU = {
         "отсутствует",
     "Problems ({count})":
         "Проблемы ({count})",
-    "No problems so far":
-        "Пока без проблем",
     "Read at {speed} on average.":
         "Средняя скорость чтения: {speed}.",
     # Checking a disc
@@ -914,8 +908,6 @@ BG = {
         "липсва",
     "Problems ({count})":
         "Проблеми ({count})",
-    "No problems so far":
-        "Засега без проблеми",
     "Read at {speed} on average.":
         "Средна скорост на четене: {speed}.",
     # Checking a disc

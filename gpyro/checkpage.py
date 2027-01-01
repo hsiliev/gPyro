@@ -13,6 +13,8 @@ from gpyro.i18n import _
 
 NEEDED = (0, 0, 4)  # the first pyro with `check --each --map`
 COUNTED = re.compile(r"(\d+) of (\d+) files match\.")
+# Pixels, as usual and once there are problems to show below them.
+DISC, LOW_DISC, LOW_GRAPH = 150, 120, 96
 # What pyro calls each kind of difference, and the heading it is listed under.
 KINDS = (("unreadable", "Cannot be read"), ("differs", "Different on the disc"),
          ("missing", "Missing from the disc"),
@@ -45,10 +47,10 @@ class CheckPage(DrivePage):
         self._begin_looking()
 
     def _progress(self):
-        """The disc, filling as it is read, and the figures below it."""
+        """The disc, filling as it is read, the figures and the file."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
                       visible=False)
-        self.spiral = spiral.Spiral(least=150)
+        self.spiral = spiral.Spiral(least=DISC)
         box.append(self.spiral)
         figures = Gtk.Box(spacing=28, halign=Gtk.Align.CENTER)
         self.percent = Gtk.Label()
@@ -59,32 +61,35 @@ class CheckPage(DrivePage):
         for figure in (self.percent, self.speed, self.left):
             figures.append(figure)
         box.append(figures)
+        box.append(self._file_line())
         return box
 
-    def _watch(self):
-        """The file at the laser, and the problems found so far."""
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
-                      visible=False)
-        line = Gtk.Box(spacing=8)
-        line.add_css_class("current-file")
+    def _file_line(self):
+        """The file at the laser, said quietly: it changes all the time."""
+        self.file_line = Gtk.Box(spacing=7, halign=Gtk.Align.CENTER)
+        for name in ("current-file", "dim-label"):
+            self.file_line.add_css_class(name)
         dot = Gtk.Box(valign=Gtk.Align.CENTER)
         dot.add_css_class("laser-dot")
-        line.append(dot)
-        self.current = Gtk.Label(xalign=0, hexpand=True,
-                                 ellipsize=Pango.EllipsizeMode.MIDDLE)
-        self.current.add_css_class("heading")
-        line.append(self.current)
-        box.append(line)
+        self.file_line.append(dot)
+        self.current = Gtk.Label(ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.file_line.append(self.current)
+        return self.file_line
+
+    def _watch(self):
+        """The problems found so far; not there until there is one."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                      visible=False)
         self.problems_head = Gtk.Label(xalign=0)
-        self.problems_head.add_css_class("heading")
+        for name in ("heading", "error"):
+            self.problems_head.add_css_class(name)
         box.append(self.problems_head)
         self.problems = []  # the rows of the list
         self._rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
                              margin_top=4, margin_bottom=4,
                              margin_start=10, margin_end=10)
-        self._listing = Gtk.ScrolledWindow(
-            child=self._rows, min_content_height=100, has_frame=True)
-        box.append(self._listing)
+        box.append(Gtk.ScrolledWindow(
+            child=self._rows, min_content_height=52, has_frame=True))
         return box
 
     def _add_problem(self, path, note):
@@ -97,26 +102,23 @@ class CheckPage(DrivePage):
             row.append(label)
         self.problems.append(row)
         self._rows.append(row)
-        self._count_problems()
-
-    def _count_problems(self):
-        """Say how many; the list keeps its room, so nothing jumps."""
-        count = len(self.problems)
         self.problems_head.set_label(
-            _("Problems ({count})").format(count=count) if count
-            else _("No problems so far"))
-        self._listing.set_opacity(bool(count))
-        if count:
-            self.problems_head.add_css_class("error")
-        else:
-            self.problems_head.remove_css_class("error")
+            _("Problems ({count})").format(count=len(self.problems)))
+        self.watch.set_visible(True)
+        self._make_room(LOW_DISC, LOW_GRAPH)  # so the list is in view
 
     def _begin_watch(self):
         self.current.set_label("")
+        self.file_line.set_visible(True)
         for row in self.problems:
             self._rows.remove(row)
         self.problems.clear()
-        self._count_problems()
+        self.watch.set_visible(False)
+        self._make_room(DISC, graph.HEIGHT)
+
+    def _make_room(self, disc_height, graph_height):
+        self.spiral.set_content_height(disc_height)
+        self.graph.set_content_height(graph_height)
 
     def _results(self):
         self.found = Gtk.TextView(editable=False, cursor_visible=False,
@@ -183,7 +185,7 @@ class CheckPage(DrivePage):
         """The disc in place of the drive, or the drive again."""
         self.progress.set_visible(shown)
         self.graph.set_visible(shown)
-        self.watch.set_visible(shown and self.busy)
+        self.watch.set_visible(shown and self.busy and bool(self.problems))
         self.options.set_visible(not shown)
         self.start.set_visible(not shown)
         self.cancel.set_visible(shown and self.busy)
@@ -262,6 +264,7 @@ class CheckPage(DrivePage):
         self.cancel.set_visible(False)
         self.done.set_visible(True)
         self.watch.set_visible(False)
+        self.file_line.set_visible(False)
         self.spiral.burnt.head = None
         self.spiral.queue_draw()
         # pyro fails a disc that differs; the count says it did compare.

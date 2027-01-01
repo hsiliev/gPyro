@@ -246,7 +246,8 @@ older files. Tried against an image and stand-ins, not yet against a disc.
 
 The check page draws the same graph, along the data read rather than the disc's
 sectors, from `reading NN%  sector D/T`. The laser on its disc is at the same share.
-Below are the file being read and the problems so far.
+The file being read is a quiet line under the figures. Problems so far are listed
+below the graph, which gets lower for them; no room is kept while there are none.
 
 ## Files already on the disc
 

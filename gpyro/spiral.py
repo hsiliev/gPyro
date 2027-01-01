@@ -26,10 +26,9 @@ CSS = "".join(
     for name, colour in (("old", OLD), ("written", YELLOW), ("verified", GREEN),
                          ("bad", RED)))
 # The laser of the drawing, to mark the file it is reading.
-CSS += (f".laser-dot {{ background: #ffffff; border: 3px solid {INK};"
-        " border-radius: 7px; min-width: 7px; min-height: 7px; }"
-        f".current-file {{ background: alpha({GREEN}, 0.12);"
-        " border-radius: 6px; padding: 7px 10px; }")
+CSS += (".laser-dot { background: #ffffff; border: 2px solid currentColor;"
+        " border-radius: 5px; min-width: 5px; min-height: 5px; }"
+        ".current-file { font-size: smaller; }")
 BEAT = 1_100_000  # microseconds from one ring to the next
 STILL = 0.35  # where the ring stands when nothing is to move
 

@@ -1,8 +1,9 @@
 """An animated demo for the README, with made-up data: files dropped in, a
-folder unticked, and a data CD burned. Needs a display and ffmpeg.
+folder unticked, a data CD burned and then checked. Needs a display and ffmpeg.
 
 usage: PYTHONPATH=. /usr/bin/python3 tests/gif.py docs/demo.gif
 """
+import locale
 import os
 import subprocess
 import sys
@@ -16,26 +17,60 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Gio, GLib, Graphene, Gtk  # noqa: E402
 
-from gpyro import media, mounts  # noqa: E402
+from gpyro import media, mounts, rate  # noqa: E402
 from gpyro.app import Application  # noqa: E402
 
 FPS = 6
 WIDTH = 600  # the GIF is scaled to this; the window is drawn larger
+HEIGHT = 760  # of the window: room for the disc and the graph
+# A burn of minutes is shown in seconds: the speeds are timed as if it were not.
+TIMELAPSE = 150
 
-# Stands in for pyro: a made-up drive with a blank CD, and a short burn.
+# Stands in for pyro: a made-up drive with a blank CD, a short burn and a check.
 PYRO = r"""#!/bin/sh
 case "$*" in
---version) echo 'pyro 0.0.3';;
+--version) echo 'pyro 0.0.4';;
 drives) echo '/dev/sr0  ATAPI iHBS112 2';;
-*info) echo 'ATAPI iHBS112 2'; echo 'CD-R, blank, 703 MiB free'
+*info) echo 'ATAPI iHBS112 2'
+   if [ -e "$0.burned" ]; then echo 'CD-R, complete, 0 MiB free'
+   else echo 'CD-R, blank, 703 MiB free'; fi
    echo 'Write speeds: 706, 1764, 3528 kB/s';;
 iso*) exit 2;;  # cannot say the image size: the files' own sizes are used
-*) printf '\rwriting  17%%  buffer  94%%  sector 60000/360000' >&2; sleep 0.4
-   printf '\rwriting  52%%  buffer  96%%  sector 190000/360000' >&2; sleep 0.4
-   printf '\rwriting  89%%  buffer  97%%  sector 320000/360000' >&2; sleep 0.4
+*" check "*)
+   printf '\nfile: Holiday photos/beach.jpg\n'
+   printf '\rreading  12%%  sector 30000/264000'; sleep 0.6
+   printf '\nfile: Holiday photos/beach.jpg\n'
+   printf '\rreading  27%%  sector 70000/264000'; sleep 0.6
+   printf '\nfile: Holiday photos/beach.jpg\n'
+   printf '\rreading  45%%  sector 118000/264000'; sleep 0.6
+   printf '\nfile: Holiday photos/harbour.jpg\n'
+   printf '\rreading  60%%  sector 158000/264000'; sleep 0.6
+   printf '\nfile: Holiday photos/harbour.jpg\n'
+   printf '\rreading  74%%  sector 195000/264000'; sleep 0.6
+   printf '\nfile: Holiday photos/Day 2/museum.jpg\n'
+   printf '\rreading  88%%  sector 232000/264000'; sleep 0.6
+   printf '\nfile: Holiday photos/Day 2/museum.jpg\n'
+   printf '\rreading  99%%  sector 262000/264000'
+   printf '\nfile: notes.txt\n'
+   printf '\rreading 100%%  sector 264000/264000\n'
+   printf '4 of 4 files match.\nThe disc holds what was given.\n';;
+*)
+   printf '\rwriting  13%%  buffer  95%%  sector 22000/264000' >&2; sleep 0.6
+   printf '\rwriting  25%%  buffer  96%%  sector 52000/264000' >&2; sleep 0.6
+   printf '\rwriting  37%%  buffer  97%%  sector 84000/264000' >&2; sleep 0.6
+   printf '\rwriting  49%%  buffer  95%%  sector 118000/264000' >&2; sleep 0.6
+   printf '\rwriting  61%%  buffer  96%%  sector 154000/264000' >&2; sleep 0.6
+   printf '\rwriting  73%%  buffer  97%%  sector 191000/264000' >&2; sleep 0.6
+   printf '\rwriting  85%%  buffer  95%%  sector 228000/264000' >&2; sleep 0.6
+   printf '\rwriting  99%%  buffer  96%%  sector 262000/264000' >&2; sleep 0.6
    printf '\nclosing...\nVerifying...\n' >&2; sleep 0.25
-   printf '\rverifying  46%%  sector 165000/360000' >&2; sleep 0.4
-   printf '\rverifying  96%%  sector 345000/360000' >&2; sleep 0.4
+   printf '\rverifying  12%%  sector 30000/264000' >&2; sleep 0.6
+   printf '\rverifying  27%%  sector 70000/264000' >&2; sleep 0.6
+   printf '\rverifying  43%%  sector 113000/264000' >&2; sleep 0.6
+   printf '\rverifying  60%%  sector 158000/264000' >&2; sleep 0.6
+   printf '\rverifying  78%%  sector 205000/264000' >&2; sleep 0.6
+   printf '\rverifying  96%%  sector 252000/264000' >&2; sleep 0.6
+   touch "$0.burned"
    printf '\nVerified: the disc holds what was sent.\n' >&2;;
 esac
 """
@@ -103,8 +138,19 @@ def scenario(window, data):
     yield from hold(7)  # the burn page: a blank CD, settings proposed
     burn = window.page
     burn.start.emit("clicked")
-    yield from until(lambda: not burn.busy)  # writing, then verifying
-    yield from hold(9)  # burned and verified
+    # writing, then verifying, with the speed drawn below the disc
+    yield from until(lambda: not burn.busy, 150)
+    yield from hold(12)  # burned and verified, with the average speeds
+    burn.done.emit("clicked")
+    yield from hold(5)  # back at the files
+    page.check.emit("clicked")
+    yield from until(lambda: window.page is not page
+                     and window.page.start.get_sensitive())
+    yield from hold(7)
+    check = window.page
+    check.start.emit("clicked")
+    yield from until(lambda: not check.busy)  # the laser, and each file
+    yield from hold(14)  # the disc matches
 
 
 def record(window, frames_dir):
@@ -130,11 +176,12 @@ def assemble(frames_dir, out):
     palette = f"{frames_dir}/palette.png"
     scale = f"scale={WIDTH}:-1:flags=lanczos"
     subprocess.run(["ffmpeg", "-y", "-framerate", str(FPS), "-i",
-                    f"{frames_dir}/f%04d.png", "-vf", f"{scale},palettegen",
+                    f"{frames_dir}/f%04d.png", "-vf", f"{scale},palettegen=stats_mode=diff",
                     palette], check=True, capture_output=True)
     subprocess.run(["ffmpeg", "-y", "-framerate", str(FPS), "-i",
                     f"{frames_dir}/f%04d.png", "-i", palette, "-lavfi",
-                    f"{scale}[x];[x][1:v]paletteuse", "-loop", "0", out],
+                    f"{scale}[x];[x][1:v]paletteuse="
+                    "dither=none:diff_mode=rectangle", "-loop", "0", out],
                    check=True, capture_output=True)
 
 
@@ -161,12 +208,18 @@ def main(out):
         os.chmod(f"{data}/pyro", 0o700)
         os.environ["PYRO"] = f"{data}/pyro"
         mounts.TABLE = os.devnull
+        os.environ.update(XDG_CONFIG_HOME=data, LANGUAGE="", LC_ALL="C.UTF-8")
+        locale.setlocale(locale.LC_ALL, "C.UTF-8")  # points in the sizes
+        see = rate.Meter.see
+        rate.Meter.see = lambda meter, sector, now: see(meter, sector,
+                                                        now * TIMELAPSE)
         app = Application()
         app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
 
         def activated(_app):
             Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
             window = app.get_windows()[0]
+            window.set_default_size(window.get_default_size()[0], HEIGHT)
             window._gif_data = data
             window._gif_done = lambda: (assemble(frames, out), window.destroy())
             record(window, frames)

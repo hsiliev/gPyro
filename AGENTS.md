@@ -90,7 +90,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/icons/` | Application icon, in a `hicolor` tree (GTK 4 needs one): hand-drawn, in the colours of the sibling projects |
 | `packaging/` | `.deb` build script, control file, desktop entry |
 | `.github/workflows/` | `tests.yml` (push and PR), `release.yml` (a `v*` tag builds the `.deb` and attaches it to a release) |
-| `docs/demo.gif` | The README's animation — files dropped in, a folder unticked, a data CD burned; made with `tests/gif.py` (needs a display and ffmpeg). `tests/shot.py` still makes the per-page screenshots |
+| `docs/demo.gif` | The README's animation — files dropped in, a folder unticked, a data CD burned and checked; made with `tests/gif.py` (needs a display and ffmpeg). `tests/shot.py` still makes the per-page screenshots |
 
 ## Design rules
 

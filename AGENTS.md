@@ -79,6 +79,7 @@ a statement that spans several. Those have not been run.
 | `gpyro/graph.py` | Speed over the disc below the spiral, writing and reading back, drawn with cairo |
 | `gpyro/rate.py` | Speed from the sectors of pyro's progress lines; no GTK |
 | `gpyro/drivepage.py` | What the burn and check pages share: the drive, reading its disc, watching for another |
+| `gpyro/passview.py` | What both show of a pass over the disc: disc and graph (3 to 2 of the height left), four figures, the file at the laser, the files with problems |
 | `gpyro/checkpage.py` | Compares a burned disc with the files of a compilation |
 | `gpyro/burn.py` | Drive, then proposed settings; in their place the progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
@@ -114,7 +115,7 @@ gPyro runs `pyro` as a separate process, so a crash of the window does not stop
 the writing. It is found as `$PYRO`, else `pyro` on `PATH`, else
 `../libpyro/target/release/pyro` (`cargo build --release` there).
 
-gPyro needs `pyro` 0.0.3 or later (`pyro.NEEDED`, and `Recommends` in `packaging/control`):
+gPyro needs `pyro` 0.0.5 or later (`pyro.NEEDED`, and `Depends` in `packaging/control`):
 it asks `--version` before listing drives.
 
 `pyro` has no machine readable output, so `pyro.py` depends on its text. The
@@ -125,8 +126,12 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 - `burn` writes everything to stderr. Progress is
   `\rwriting NN%  buffer NN%  sector D/T`, then `\rverifying NN%  sector D/T`.
   Neither ends its line. `bad sectors FIRST COUNT` is a line of its own, and
-  `Writing from sector N.` comes before a session that is added. Releases of 0.0.3
-  made before this say no sector: `burn.py` then guesses it from the percentage.
+  `Writing from sector N.` comes before a session that is added.
+- With `--each`, burn and check print `file: PATH` as a file is reached, and
+  `unreadable: PATH`, `differs: PATH` (check also `missing:` and `only on the
+  disc:`) for a problem. Bad sectors with no file are `<kind> structure`, or
+  `<kind> sectors FIRST COUNT` if the image's files could not be read.
+  `passview.LISTED` reads them all.
 - Before destroying data it asks `Type yes to continue:` and reads stdin. gPyro
   shows the lines before it in a dialog and answers only what the user chose.
   Do not replace this with `-y`.
@@ -236,18 +241,19 @@ pass and is said when the burn succeeds; a test write has none.
 ## Checking a disc
 
 "Check a disc…" compares the disc with what "Burn" would send: `pyro check --each
---map`, which needs `pyro` 0.0.4 (`checkpage.NEEDED`; burning still needs only 0.0.3). `--each` prints
-`file: PATH` as each file is taken up, and each difference as it is found. The first build released as
-0.0.4 has no `--each`: the tag was moved, and that build fails the check. Its
+--map`. Its
 results are on stdout and the rest on stderr, read merged. It exits 1 both for a disc
 that differs and on an error: the `N of M files match.` line tells them apart. Files
 only on the disc are listed but do not fail it, as a disc of several sessions keeps
 older files. Tried against an image and stand-ins, not yet against a disc.
 
-The check page draws the same graph, along the data read rather than the disc's
-sectors, from `reading NN%  sector D/T`. The laser on its disc is at the same share.
+The check page shows the same view as a burn (`passview`), its disc and graph
+along the data read rather than the disc's sectors, from `reading NN%  sector D/T`.
 The file being read is a quiet line under the figures. Problems so far are listed
-below the graph, which gets lower for them; no room is kept while there are none.
+below it, and disc and graph get lower for them; no room is kept while there are
+none. Files only on the disc are added to the list when the check ends. "Save
+list…" saves what is listed. While writing, the file named is the one being sent
+to the drive, a little ahead of the laser.
 
 ## Files already on the disc
 

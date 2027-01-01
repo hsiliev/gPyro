@@ -2,6 +2,15 @@
 
 Each release takes its notes from here: add a section `## <version>` before tagging.
 
+## 0.3.1
+
+- Writing, verifying and checking look the same: the disc and the speed graph
+  grow together with the window, with the figures below them.
+- Shows the file being written, verified or checked.
+- Lists the files that cannot be read back from a burned disc, and saves the
+  list. It does so for a disc image too, if its files can be read.
+- Needs `pyro` 0.0.5.
+
 ## 0.3.0
 
 **New since 0.2.1**

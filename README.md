@@ -19,7 +19,7 @@ A release attaches a Debian package (`.deb`) to the
 It adds `gpyro` to the command line and the app menu. Build it yourself with
 `packaging/build-deb.sh <version>`. It needs Linux Mint 22 or later (GTK 4.10).
 
-gPyro depends on the `pyro` package, 0.0.3 or later, which does the burning. It is
+gPyro depends on the `pyro` package, 0.0.5 or later, which does the burning. It is
 not in the Mint repositories: take `pyro_<version>_amd64.deb` from the releases of
 [libpyro](https://github.com/hsiliev/libpyro) and install both together, as above.
 
@@ -43,13 +43,13 @@ compilation to open later.
 Burning asks for the drive, reads the disc, and either proposes settings that fit
 it or says why it cannot. Pick a write speed and burn: gPyro always reads the disc
 back to verify, drawing the disc as it fills — written, verified, and any bad
-sectors. If the disc already holds files, or must be unmounted or erased first,
+sectors — with the speed below it, the file it is at, and a list of the files that
+cannot be read back. If the disc already holds files, or must be unmounted or erased first,
 gPyro asks before writing anything. The burning itself is done by `pyro` in a
 separate process, so a crash of the window cannot ruin a disc.
 
 **Check a disc…** compares a burned disc with the files of the compilation, byte
-for byte, and lists what cannot be read, differs or is missing. It needs `pyro`
-0.0.4 or later.
+for byte, and lists what cannot be read, differs or is missing.
 
 **New**, **Open…**, and dropping a `.gpyro`, `.iso` or `.img` file all do what you
 would expect; the installed package also opens `.gpyro` files with gPyro.

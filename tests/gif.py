@@ -29,7 +29,7 @@ TIMELAPSE = 150
 # Stands in for pyro: a made-up drive with a blank CD, a short burn and a check.
 PYRO = r"""#!/bin/sh
 case "$*" in
---version) echo 'pyro 0.0.4';;
+--version) echo 'pyro 0.0.5';;
 drives) echo '/dev/sr0  ATAPI iHBS112 2';;
 *info) echo 'ATAPI iHBS112 2'
    if [ -e "$0.burned" ]; then echo 'CD-R, complete, 0 MiB free'
@@ -55,19 +55,25 @@ iso*) exit 2;;  # cannot say the image size: the files' own sizes are used
    printf '\rreading 100%%  sector 264000/264000\n'
    printf '4 of 4 files match.\nThe disc holds what was given.\n';;
 *)
+   printf '\nfile: Holiday photos/beach.jpg\n' >&2
    printf '\rwriting  13%%  buffer  95%%  sector 22000/264000' >&2; sleep 0.6
    printf '\rwriting  25%%  buffer  96%%  sector 52000/264000' >&2; sleep 0.6
+   printf '\nfile: Holiday photos/harbour.jpg\n' >&2
    printf '\rwriting  37%%  buffer  97%%  sector 84000/264000' >&2; sleep 0.6
    printf '\rwriting  49%%  buffer  95%%  sector 118000/264000' >&2; sleep 0.6
    printf '\rwriting  61%%  buffer  96%%  sector 154000/264000' >&2; sleep 0.6
+   printf '\nfile: Holiday photos/Day 2/museum.jpg\n' >&2
    printf '\rwriting  73%%  buffer  97%%  sector 191000/264000' >&2; sleep 0.6
    printf '\rwriting  85%%  buffer  95%%  sector 228000/264000' >&2; sleep 0.6
    printf '\rwriting  99%%  buffer  96%%  sector 262000/264000' >&2; sleep 0.6
    printf '\nclosing...\nVerifying...\n' >&2; sleep 0.25
+   printf '\nfile: Holiday photos/beach.jpg\n' >&2
    printf '\rverifying  12%%  sector 30000/264000' >&2; sleep 0.6
    printf '\rverifying  27%%  sector 70000/264000' >&2; sleep 0.6
+   printf '\nfile: Holiday photos/harbour.jpg\n' >&2
    printf '\rverifying  43%%  sector 113000/264000' >&2; sleep 0.6
    printf '\rverifying  60%%  sector 158000/264000' >&2; sleep 0.6
+   printf '\nfile: Holiday photos/Day 2/museum.jpg\n' >&2
    printf '\rverifying  78%%  sector 205000/264000' >&2; sleep 0.6
    printf '\rverifying  96%%  sector 252000/264000' >&2; sleep 0.6
    touch "$0.burned"

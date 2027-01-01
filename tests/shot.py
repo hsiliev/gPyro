@@ -37,13 +37,13 @@ def snap(window, path):
 # Stands in for pyro: screenshots show a made-up drive and touch none.
 PYRO = """#!/bin/sh
 case "$*" in
---version) echo 'pyro 0.0.3';;
+--version) echo 'pyro 0.0.5';;
 drives) echo '/dev/sr0  ATAPI iHBS112 2';;
 *info) echo 'ATAPI iHBS112 2'; echo 'DVD+R, blank, 4482 MiB free'
    echo 'Write speeds: 3324, 5540, 11080, 16620, 22160 kB/s';;
 *) printf '\\rwriting  42%%  buffer  97%%  sector 970000/2300000' >&2; sleep 4
    printf '\\nclosing...\\nVerifying...\\n' >&2
-   printf '\\nbad sectors 420000 16\\n\\rverifying  63%%  sector 1450000/2300000' >&2; sleep 4
+   printf '\\nbad sectors 420000 16\\n\\nunreadable: Holiday photos/beach.jpg\\n\\nfile: Music/evening.flac\\n\\rverifying  63%%  sector 1450000/2300000' >&2; sleep 4
    printf '\\nVerified: the disc holds what was sent.\\n' >&2;;
 esac
 """

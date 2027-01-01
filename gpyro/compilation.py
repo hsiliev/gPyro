@@ -269,15 +269,22 @@ def _kind(found):
     return "folder" if found.is_dir() else "file"
 
 
+def _reraise(error):
+    raise error
+
+
 def size_of(path):
-    """The bytes of a file or of everything in a folder; links are not followed."""
+    """The bytes of a file or of everything in a folder; links are not
+    followed. Raises OSError if a folder cannot be read through, so that a
+    partial walk (a drive that went busy, say) is not taken for the real
+    size and cached as too small."""
     if not os.path.isdir(path) or os.path.islink(path):
         try:
             return os.lstat(path).st_size
         except OSError:
-            return 0
+            return 0  # a file that is gone: pyro says so at the burn.
     total = 0
-    for folder, _, files in os.walk(path):
+    for folder, _, files in os.walk(path, onerror=_reraise):
         for name in files:
             try:
                 total += os.lstat(os.path.join(folder, name)).st_size

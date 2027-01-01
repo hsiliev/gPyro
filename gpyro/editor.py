@@ -21,6 +21,7 @@ class EditorPage(Gtk.Box):
         self.dirty = False
         self._sizes = {}  # path -> bytes, filled in by threads
         self._counting = set()  # the paths being counted
+        self._retries = {}  # path -> tries, when a reading failed
         self._measured_for = None  # what pyro was last asked the size of
         self._extra = 0  # bytes of the file system around those files
         self._colours = 0  # given out so far
@@ -287,15 +288,37 @@ class EditorPage(Gtk.Box):
         self._counting.add(path)
 
         def work():
-            GLib.idle_add(self._measured, path, size_of(path))
+            try:
+                size = size_of(path)
+            except OSError:
+                size = None  # the drive was busy; try again shortly.
+            GLib.idle_add(self._measured, path, size)
 
         threading.Thread(target=work, daemon=True).start()
 
     def _measured(self, path, size):
         self._counting.discard(path)
-        self._sizes[path] = size
+        if size is None:
+            self._retry(path)
+        else:
+            self._sizes[path] = size
+            self._retries.pop(path, None)
         self._describe_shown()
         self._show_total()
+        return GLib.SOURCE_REMOVE
+
+    def _retry(self, path):
+        """Count again after a reading failed, backing off a little each time,
+        so a drive that is briefly busy is not left showing nothing. A path
+        that stays unreadable is given up on; pyro names it at the burn."""
+        tries = self._retries.get(path, 0)
+        if tries >= 5:
+            return
+        self._retries[path] = tries + 1
+        GLib.timeout_add(500 * (tries + 1), self._count_again, path)
+
+    def _count_again(self, path):
+        self._count(path)
         return GLib.SOURCE_REMOVE
 
     def _bytes(self, entry, part=""):

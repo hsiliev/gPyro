@@ -89,6 +89,19 @@ class CompilationTest(unittest.TestCase):
         self.assertEqual(size_of(self.folder), 3)
         self.assertEqual(size_of(os.path.join(self.folder, "gone")), 0)
 
+    @unittest.skipIf(os.geteuid() == 0, "root reads through any folder")
+    def test_an_unreadable_folder_raises_rather_than_counting_too_little(self):
+        # A drive that goes busy must not be taken for an empty folder: that
+        # would be cached as a size too small, never corrected.
+        shut = os.path.join(self.folder, "shut")
+        os.mkdir(shut)
+        with open(os.path.join(shut, "big"), "w") as file:
+            file.write("x" * 100)
+        os.chmod(shut, 0)
+        self.addCleanup(os.chmod, shut, 0o700)
+        with self.assertRaises(OSError):
+            size_of(self.folder)
+
 
 class LeaveOutTest(unittest.TestCase):
     """Parts of an added folder stay off the disc; nothing is deleted."""

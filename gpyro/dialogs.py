@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from gpyro.i18n import _
+
 
 @dataclass
 class Choice:
@@ -71,12 +73,12 @@ def _message(icon, title, detail):
 
 
 def error(parent, title, detail, icon="dialog-error"):
-    Dialog(parent, icon, title, detail, ["Close"])
+    Dialog(parent, icon, title, detail, [_("Close")])
 
 
 def confirm(parent, title, detail, action, on_answer, icon="dialog-question"):
     """Ask before doing `action`; calls on_answer(bool)."""
-    Dialog(parent, icon, title, detail, ["Cancel", action],
+    Dialog(parent, icon, title, detail, [_("Cancel"), action],
            lambda index: on_answer(index == 1))
 
 
@@ -91,7 +93,7 @@ def pick(parent, title, detail, choices, on_answer):
                   if button else None)
 
     dialog = Dialog(parent, "dialog-warning", title, detail,
-                    ["Cancel", choices[chosen].button], answered, extra=box)
+                    [_("Cancel"), choices[chosen].button], answered, extra=box)
     action = dialog.row.get_last_child()
 
     def show(radio, choice):
@@ -148,7 +150,7 @@ def accept_files(widget, on_paths, on_hover=lambda over: None):
 
 
 def file_dialog(title, filter_name, suffixes):
-    named, everything = Gtk.FileFilter(name=filter_name), Gtk.FileFilter(name="All files")
+    named, everything = Gtk.FileFilter(name=filter_name), Gtk.FileFilter(name=_("All files"))
     for suffix in suffixes:
         named.add_suffix(suffix.lstrip("."))  # in any case of letters
     everything.add_pattern("*")

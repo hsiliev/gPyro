@@ -2,6 +2,11 @@
 
 Each release takes its notes from here: add a section `## <version>` before tagging.
 
+## Unreleased
+
+- Speaks German, French, Russian and Bulgarian as well as English. It follows the
+  language of the desktop, or the one chosen in **Preferences…** in the menu.
+
 ## 0.2.1
 
 **New since 0.2.0**

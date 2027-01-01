@@ -17,7 +17,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from gpyro import burn, dialogs, disc, editor as editor_module  # noqa: E402
-from gpyro import media, mounts  # noqa: E402
+from gpyro import i18n, media, mounts  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
 from gpyro.compilation import size_of as real_size_of  # noqa: E402
@@ -578,7 +578,24 @@ class WindowTest(unittest.TestCase):
             sections.append([part.get_item_attribute_value(j, "label").get_string()
                              for j in range(part.get_n_items())])
         self.assertEqual(sections,
-                         [["New", "Open…"], ["About gPyro"], ["Quit"]])
+                         [["New", "Open…"], ["Preferences…"],
+                          ["About gPyro"], ["Quit"]])
+
+    def test_another_language_keeps_the_burn_page_and_the_compilation(self):
+        self.addCleanup(i18n.set_language, "en")
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt")])
+        self.window.show_burn(image=self.file("a.iso"))
+        i18n.set_language("fr")
+        self.window.relocalize()
+        page = self.window.page
+        self.assertIs(self.window.stack.get_visible_child(), page)
+        wait_until(page.start.get_sensitive)
+        self.assertEqual(page.start.get_label(), "Graver")
+        self.window.go_back()
+        self.assertEqual(self.window.page.burn.get_label(), "Graver…")
+        self.assertEqual(self.names(self.window.page), ["a.txt"])
+        self.assertTrue(self.window.page.dirty)
 
     def test_it_starts_with_an_empty_compilation(self):
         self.assertIsInstance(self.window.page, EditorPage)

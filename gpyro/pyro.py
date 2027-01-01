@@ -15,6 +15,8 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib
 
+from gpyro.i18n import _
+
 NEEDED = (0, 0, 3)  # the first pyro that says how far verification has got
 QUESTION = "Type yes to continue:"
 # How far a burn has got, by the event it gives. An older pyro of the same
@@ -97,16 +99,17 @@ def require(program):
         process = Gio.Subprocess.new(
             [program, "--version"],
             Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
-        _, out, _ = process.communicate_utf8(None, None)
+        out = process.communicate_utf8(None, None)[1]
     except GLib.Error as error:
         raise PyroError(error.message) from error
     match = re.fullmatch(r"pyro (\d+)\.(\d+)\.(\d+)", out.strip())
     if match and tuple(map(int, match.groups())) >= NEEDED:
         return
-    found = ("is {}.{}.{}".format(*match.groups()) if match
-             else "does not tell its version")
+    found = (_("is {version}").format(version=".".join(match.groups()))
+             if match else _("does not tell its version"))
     needed = ".".join(map(str, NEEDED))
-    raise PyroError(f"pyro {needed} or later is needed; {program} {found}")
+    raise PyroError(_("pyro {needed} or later is needed; {program} {found}")
+                    .format(needed=needed, program=program, found=found))
 
 
 def list_drives(program):
@@ -119,14 +122,14 @@ def list_drives(program):
         process = Gio.Subprocess.new(
             [program, "drives"],
             Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
-        _, out, err = process.communicate_utf8(None, None)
+        _ok, out, err = process.communicate_utf8(None, None)
     except GLib.Error as error:
         raise PyroError(error.message) from error
     if not process.get_successful():
-        raise PyroError(err.strip() or "cannot list the drives")
+        raise PyroError(err.strip() or _("cannot list the drives"))
     drives = []
     for line in out.splitlines():
-        device, _, name = line.partition("  ")
+        device, _gap, name = line.partition("  ")
         drives.append((device, " ".join(name.split())))
     return drives
 
@@ -261,5 +264,5 @@ class Job:
         status = process.get_exit_status() if process.get_if_exited() else -1
         error = self._error
         if status != 0 and not error:
-            error = "pyro stopped unexpectedly"
+            error = _("pyro stopped unexpectedly")
         self._on_done(status, error)

@@ -2,6 +2,10 @@
 Type=Application
 Name=gPyro
 Comment=Burn CDs, DVDs and Blu-ray discs
+Comment[de]=CDs, DVDs und Blu-ray-Discs brennen
+Comment[fr]=Graver des CD, DVD et disques Blu-ray
+Comment[ru]=Запись дисков CD, DVD и Blu-ray
+Comment[bg]=Запис на CD, DVD и Blu-ray дискове
 Exec=gpyro %f
 Terminal=false
 Icon=io.github.hsiliev.gPyro

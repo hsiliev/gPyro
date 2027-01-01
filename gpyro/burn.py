@@ -9,12 +9,13 @@ import re
 from gi.repository import GLib, Gtk
 
 from gpyro import buffer, dialogs, disc, media, mounts, pyro, speeds, spiral
+from gpyro.i18n import _
 
 # Where the kernel says what the drives can do.
 DRIVE_TABLE = "/proc/sys/dev/cdrom/info"
 # How often to ask the kernel whether the disc in the drive has changed.
 POLL_MS = 1500
-CHOOSE = "Choose a drive…"
+CHOOSE = "Choose a drive…"  # translated where shown
 SECTOR = 2048
 SECTORS_PER_MIB = (1 << 20) // SECTOR
 STARTS_AT = re.compile(r"Writing from sector (\d+)\.")
@@ -79,7 +80,7 @@ class BurnPage(Gtk.Box):
         self._since = 0  # when the writing or the reading back began
         self._suggesting = False
 
-        what = (f"Image: {source['image']}" if "image" in source
+        what = (_("Image: {path}").format(path=source['image']) if "image" in source
                 else source["volume"])
         self._what = f"{what}, {GLib.format_size(self.size)}"
         # What does not fit a short window scrolls; the buttons stay.
@@ -118,10 +119,10 @@ class BurnPage(Gtk.Box):
         row = Gtk.Box(spacing=34, halign=Gtk.Align.CENTER)
         # The squares beside the names are the key to the disc.
         self.old, self.old_size, name, self.old_chip = _figure(row)
-        name.set_label("already on the disc")
+        name.set_label(_("already on the disc"))
         _mark(self.old_chip, "old")
         self.facts, self.chips = [], []
-        for _ in range(3):
+        for _number in range(3):
             column, big, small, chip = _figure(row)
             self.facts.append((big, small))
             self.chips.append(chip)
@@ -134,21 +135,21 @@ class BurnPage(Gtk.Box):
         line = Gtk.Box(spacing=8)
         self.log = Gtk.TextView(editable=False, cursor_visible=False,
                                 wrap_mode=Gtk.WrapMode.WORD_CHAR)
-        self.details = Gtk.Expander(label="Details", hexpand=True,
+        self.details = Gtk.Expander(label=_("Details"), hexpand=True,
                                     valign=Gtk.Align.END)
         self.details.set_child(Gtk.ScrolledWindow(
             child=self.log, min_content_height=110, has_frame=True))
         line.append(self.details)
-        self.cancel = Gtk.Button(label="Cancel burn", visible=False,
+        self.cancel = Gtk.Button(label=_("Cancel burn"), visible=False,
                                  valign=Gtk.Align.END)
         self.cancel.add_css_class("destructive-action")
         self.cancel.connect("clicked", lambda *_: self.stop())
         line.append(self.cancel)
-        self.start = Gtk.Button(label="Burn", valign=Gtk.Align.END)
+        self.start = Gtk.Button(label=_("Burn"), valign=Gtk.Align.END)
         self.start.add_css_class("suggested-action")
         self.start.connect("clicked", lambda *_: self._on_start())
         line.append(self.start)
-        self.done = Gtk.Button(label="Done", visible=False, valign=Gtk.Align.END)
+        self.done = Gtk.Button(label=_("Done"), visible=False, valign=Gtk.Align.END)
         self.done.add_css_class("suggested-action")
         self.done.connect("clicked", lambda *_: self.window.finished(
             image="image" in self.source))
@@ -168,13 +169,13 @@ class BurnPage(Gtk.Box):
         self.drive.connect("notify::selected", lambda *_: self._start_over())
         line.append(self.drive)
         self.refresh = Gtk.Button(icon_name="view-refresh-symbolic",
-                                  tooltip_text="Refresh")
+                                  tooltip_text=_("Refresh"))
         self.refresh.connect("clicked", lambda *_: self._read_drives())
         line.append(self.refresh)
-        grid.attach(self._name("Drive"), 0, 0, 1, 1)
+        grid.attach(self._name(_("Drive")), 0, 0, 1, 1)
         grid.attach(line, 1, 0, 1, 1)
         self.disc = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        grid.attach(self._name("In the drive"), 0, 1, 1, 1)
+        grid.attach(self._name(_("In the drive")), 0, 1, 1, 1)
         grid.attach(self.disc, 1, 1, 1, 1)
         self.verdict = Gtk.Label(xalign=0, wrap=True, visible=False)
         self.verdict.add_css_class("heading")
@@ -188,24 +189,26 @@ class BurnPage(Gtk.Box):
         if "files" in self.source:
             self._add_format_choice(grid)
         self.speeds = speeds.Speeds()
-        grid.attach(self._name("Speed"), 0, 2, 1, 1)
+        grid.attach(self._name(_("Speed")), 0, 2, 1, 1)
         grid.attach(self.speeds, 1, 2, 1, 1)
-        self.simulate = Gtk.CheckButton(label="Test write with the laser off")
-        self.keep_open = Gtk.CheckButton(label="Leave the disc open for more files")
+        self.simulate = Gtk.CheckButton(label=_("Test write with the laser off"))
+        self.keep_open = Gtk.CheckButton(
+            label=_("Leave the disc open for more files"))
         for row, check in enumerate((self.simulate, self.keep_open), 3):
             grid.attach(check, 1, row, 1, 1)
         return grid
 
     def _add_format_choice(self, grid):
-        self.format = Gtk.DropDown.new_from_strings([name for name, _ in FORMATS])
+        self.format = Gtk.DropDown.new_from_strings(
+            [_(name) for name, _udf in FORMATS])
         self.format.set_halign(Gtk.Align.START)
         self.format.set_tooltip_text(
-            "Chosen to suit the disc. The UDF formats add a UDF file system "
-            "beside ISO 9660, over the same files.")
+            _("Chosen to suit the disc. The UDF formats add a UDF file system "
+              "beside ISO 9660, over the same files."))
         self.format.connect("notify::selected", self._on_format)
         self.advice = Gtk.Label(xalign=0, wrap=True)
         self.advice.add_css_class("dim-label")
-        grid.attach(self._name("Disc format"), 0, 0, 1, 1)
+        grid.attach(self._name(_("Disc format")), 0, 0, 1, 1)
         grid.attach(self.format, 1, 0, 1, 1)
         grid.attach(self.advice, 1, 1, 1, 1)
 
@@ -223,7 +226,7 @@ class BurnPage(Gtk.Box):
         self.speeds.offer(found, self.size)
         # What the disc does not allow is not shown, and cannot stay ticked.
         erased = self._erases(found)
-        self.start.set_label("Erase and burn" if erased else "Burn")
+        self.start.set_label(_("Erase and burn") if erased else _("Burn"))
         # Erasing is no test.
         for check, allowed in ((self.simulate,
                                 disc.can_simulate(found) and not erased),
@@ -234,7 +237,7 @@ class BurnPage(Gtk.Box):
         if self.format and not self._picked:
             self._suggesting = True
             self.format.set_selected(
-                [udf for _, udf in FORMATS].index(disc.best_udf(found)))
+                [udf for _name, udf in FORMATS].index(disc.best_udf(found)))
             self._suggesting = False
         self._advise()
 
@@ -243,9 +246,11 @@ class BurnPage(Gtk.Box):
 
     def _erase_note(self):
         if self._erases(self._found):
-            return f"The {self._found.kind} will be erased first."
+            return _("The {kind} will be erased first.").format(
+                kind=self._found.kind)
         if not self._keeps_fit():
-            return f"It only fits if the {self._found.kind} is erased first."
+            return _("It only fits if the {kind} is erased first.").format(
+                kind=self._found.kind)
         return ""
 
     def _keeps_fit(self):
@@ -259,9 +264,10 @@ class BurnPage(Gtk.Box):
             return
         text = ""
         if found.kind.startswith("CD") and self._udf():
-            text = f"A {found.kind} needs no UDF: Standard is advised."
+            text = _("A {kind} needs no UDF: Standard is advised.").format(
+                kind=found.kind)
         elif self._udf() == disc.best_udf(found):
-            text = f"Suits the {found.kind} in the drive."
+            text = _("Suits the {kind} in the drive.").format(kind=found.kind)
         self.advice.set_label(text)
         self.advice.set_visible(bool(text))
 
@@ -271,8 +277,8 @@ class BurnPage(Gtk.Box):
 
     def stop(self):
         if self.job:
-            self.status.set_label("Stopping…")
-            self.detail.set_label("The drive is being left in a safe state.")
+            self.status.set_label(_("Stopping…"))
+            self.detail.set_label(_("The drive is being left in a safe state."))
             self.job.cancel()
 
     def _device(self):
@@ -284,12 +290,13 @@ class BurnPage(Gtk.Box):
         chosen = self._device()
         try:
             self._drives = pyro.list_drives(self.program)
-            problem = "" if self._drives else "No optical drive found."
+            problem = "" if self._drives else _("No optical drive found.")
         except pyro.PyroError as error:
-            self._drives, problem = [], f"Cannot run pyro: {error}"
+            self._drives, problem = [], _("Cannot run pyro: {error}").format(error=error)
         names = [f"{name}  ({device})" for device, name in self._drives]
         first = len(names) > 1
-        self.drive.set_model(Gtk.StringList.new([CHOOSE, *names] if first else names))
+        self.drive.set_model(
+            Gtk.StringList.new([_(CHOOSE), *names] if first else names))
         devices = [device for device, _ in self._drives]
         if chosen in devices:
             self.drive.set_selected(devices.index(chosen) + first)
@@ -323,15 +330,15 @@ class BurnPage(Gtk.Box):
         self._looks += 1
         look = self._looks
         self._found = None
-        self.start.set_label("Burn")
+        self.start.set_label(_("Burn"))
         self.settings.set_visible(False)
         self.start.set_sensitive(False)
         self._say_verdict("")
-        self._headline("Cannot burn yet", self._what + ".")
+        self._headline(_("Cannot burn yet"), self._what + ".")
         if not device or self.busy:
             self.disc.set_label("")
             return
-        self.disc.set_label("Reading the disc…")
+        self.disc.set_label(_("Reading the disc…"))
         self._media = media.status(device)  # the change the poller watches from
 
         def done(text):
@@ -394,9 +401,9 @@ class BurnPage(Gtk.Box):
             reason = self._problem(device, self._needed)
             self._say_verdict(reason or self._erase_note())
             self.start.set_sensitive(not reason)
-            self._headline("Cannot burn yet" if reason else "Ready to burn",
+            self._headline(_("Cannot burn yet") if reason else _("Ready to burn"),
                            f"{self._what}." if reason else
-                           f"{self._what}. It is verified after writing.")
+                           f"{self._what}. " + _("It is verified after writing."))
 
         if not self._found:
             return
@@ -418,7 +425,7 @@ class BurnPage(Gtk.Box):
         def unmounted(error):
             self.start.set_sensitive(True)
             if error:
-                dialogs.error(self.window, "Cannot unmount the disc", error)
+                dialogs.error(self.window, _("Cannot unmount the disc"), error)
             elif self._device() == device:
                 self._on_start()  # It may be mounted a second time.
 
@@ -428,9 +435,9 @@ class BurnPage(Gtk.Box):
                 mounts.unmount(where, unmounted)
 
         dialogs.confirm(
-            self.window, "Unmount the disc?",
-            f"It is open at {where} and has to be unmounted before it can be "
-            "written.", "Unmount", answered)
+            self.window, _("Unmount the disc?"),
+            _("It is open at {where} and has to be unmounted before it can be "
+              "written.").format(where=where), _("Unmount"), answered)
 
     def _ask_about_old_files(self):
         """Burn, having asked what becomes of files already on the disc."""
@@ -446,25 +453,27 @@ class BurnPage(Gtk.Box):
                 self._burn(choices[index][0])
 
         dialogs.pick(
-            self.window, "This disc already has files",
-            f"The {found.kind} already holds files. What should happen to them?",
+            self.window, _("This disc already has files"),
+            _("The {kind} already holds files. What should happen to them?")
+            .format(kind=found.kind),
             [choice for _, choice in choices], picked)
 
     def _old_file_choices(self, found):
         """[(what `_burn` calls it, how the dialog puts it)]"""
         keep = ("keep", dialogs.Choice(
-            "Keep the old files",
-            "The disc shows old and new together. A new file replaces an old "
-            "one with the same name.", "Burn", possible=self._keeps_fit()))
+            _("Keep the old files"),
+            _("The disc shows old and new together. A new file replaces an old "
+              "one with the same name."), _("Burn"),
+            possible=self._keeps_fit()))
         if found.kind in disc.BLANKABLE:
             return [keep, ("erase", dialogs.Choice(
-                "Erase the disc first",
-                "The old files are gone for good. The whole disc is free again.",
-                "Erase and burn", destructive=True))]
+                _("Erase the disc first"),
+                _("The old files are gone for good. The whole disc is free again."),
+                _("Erase and burn"), destructive=True))]
         return [keep, ("hide", dialogs.Choice(
-            "Show only the new files",
-            "The old files stay on the disc, hidden, and still use space.",
-            "Burn", possible=self._keeps_fit()))]
+            _("Show only the new files"),
+            _("The old files stay on the disc, hidden, and still use space."),
+            _("Burn"), possible=self._keeps_fit()))]
 
     def _burn(self, old=""):
         """`old` is what was chosen for files on the disc: keep, erase, hide."""
@@ -481,7 +490,7 @@ class BurnPage(Gtk.Box):
         if self._wipes:
             self._erase(args)
         else:
-            self._run(args, self._on_done, "Preparing…", self._running())
+            self._run(args, self._on_done, _("Preparing…"), self._running())
 
     def _erase(self, burn_args):
         """Run `pyro blank`; the burn follows."""
@@ -490,8 +499,8 @@ class BurnPage(Gtk.Box):
                 and self.keep_open.get_active())
         self._then = burn_args
         self._run(pyro.blank_args(self._device(), full), self._on_erased,
-                  "Erasing the disc…",
-                  "This can take many minutes. The tray is locked.")
+                  _("Erasing the disc…"),
+                  _("This can take many minutes. The tray is locked."))
         self.cancel.set_visible(False)  # an erase cannot be stopped
 
     def _run(self, args, done, headline, detail):
@@ -499,12 +508,12 @@ class BurnPage(Gtk.Box):
         try:
             self.job = pyro.Job(self.program, args, self._on_event, done)
         except pyro.PyroError as error:
-            self.status.set_label(f"Cannot run pyro: {error}")
+            self.status.set_label(_("Cannot run pyro: {error}").format(error=error))
             self._set_running(False)  # it may have been erasing
             return
         self._written = False
         self._simulated = self.simulate.get_active()
-        self.cancel.set_label("Cancel burn")
+        self.cancel.set_label(_("Cancel burn"))
         self.details.set_expanded(False)
         self._begin()
         self._set_running(True)
@@ -515,10 +524,10 @@ class BurnPage(Gtk.Box):
             self._on_done(status, error)
             return
         args, self._then = self._then, None
-        self._run(args, self._on_done, "Preparing…", self._running())
+        self._run(args, self._on_done, _("Preparing…"), self._running())
 
     def _running(self):
-        return f"{self._what}. The tray is locked."
+        return f"{self._what}. " + _("The tray is locked.")
 
     def _begin(self):
         """A blank drawing and no figures, for a burn about to start."""
@@ -530,14 +539,16 @@ class BurnPage(Gtk.Box):
         self._warn(False)
         self.spiral.burnt = spiral.Burnt(capacity=free)
         self.old.set_visible(False)
-        self._figures(0, "written", "–", ("100%", "buffer"))
+        self._figures(0, "written", "–", ("100%", _("buffer")))
         self._show_progress(True)
 
     def _figures(self, share, what, time, third):
         """share of the files is written or verified."""
-        figures = ((GLib.format_size(int(self.size * share)),
-                    f"of {GLib.format_size(self.size)} {what}"),
-                   (time, "left"), third)
+        done = (_("of {size} written") if what == "written"
+                else _("of {size} verified")).format(
+            size=GLib.format_size(self.size))
+        figures = ((GLib.format_size(int(self.size * share)), done),
+                   (time, _("left")), third)
         for (big, small), (value, name) in zip(self.facts, figures):
             big.set_label(value)
             small.set_label(name)
@@ -551,7 +562,7 @@ class BurnPage(Gtk.Box):
 
     def _bad_places(self):
         count = len(self.spiral.burnt.bad)
-        return str(count), "bad place" if count == 1 else "bad places"
+        return str(count), _("bad place") if count == 1 else _("bad places")
 
     def _reached(self, done, total):
         """(share done, time left) of the step that runs now."""
@@ -585,17 +596,17 @@ class BurnPage(Gtk.Box):
         low = self._buffer.see(level, done / total,
                                GLib.get_monotonic_time() / 1e6)
         self._headline(
-            f"Writing at {self.speeds.label}",
+            _("Writing at {speed}").format(speed=self.speeds.label),
             self._running() if low is None else
-            "The buffer is low: data is reaching the drive too slowly.")
+            _("The buffer is low: data is reaching the drive too slowly."))
         burnt = self.spiral.burnt
         self._total = total
         burnt.capacity = max(burnt.capacity, burnt.start + total)
         burnt.written, burnt.head = done, burnt.start + done
         share, time = self._reached(done, total)
         self._figures(share, "written", time,
-                      (f"{level}%", "buffer") if low is None
-                      else (f"{low}%", "buffer low"))
+                      (f"{level}%", _("buffer")) if low is None
+                      else (f"{low}%", _("buffer low")))
         self._warn(low is not None)
 
     def _on_verifying(self, percent, done, total):
@@ -607,7 +618,8 @@ class BurnPage(Gtk.Box):
 
     def _on_bad(self, first, count):
         self.spiral.burnt.bad.append((first, count))
-        self._append(f"Bad sectors: {count} from sector {first}.")
+        self._append(_("Bad sectors: {count} from sector {first}.").format(
+            count=count, first=first))
         self.spiral.queue_draw()
 
     def _on_message(self, text):
@@ -624,13 +636,13 @@ class BurnPage(Gtk.Box):
         # What follows writing: a tray to push in, then the reading back.
         if text.startswith(("Verifying", "Push the tray")):
             self._written = True
-            self.cancel.set_label("Cancel verification")
+            self.cancel.set_label(_("Cancel verification"))
         if text.startswith("Verifying"):
             self._since = GLib.get_monotonic_time()
             self._figures(0, "verified", "–", self._bad_places())
-            self._headline("Verifying",
-                           "Comparing it with what was sent. "
-                           "Do not open the tray.")
+            self._headline(
+                _("Verifying"),
+                _("Comparing it with what was sent. Do not open the tray."))
 
     def _starts_at(self, sector):
         """The burn adds to what takes the disc up to `sector`."""
@@ -647,7 +659,7 @@ class BurnPage(Gtk.Box):
             return
         erasing = self._then is not None
         headline, detail = self.status.get_label(), self.detail.get_label()
-        self._headline("Waiting for your answer…", self._what + ".")
+        self._headline(_("Waiting for your answer…"), self._what + ".")
 
         def answered(yes):
             if self.job is job and job.asking:
@@ -658,12 +670,12 @@ class BurnPage(Gtk.Box):
 
         if erasing:
             dialogs.confirm(
-                self.window, "Erase this disc?",
-                f"{warning}\nThe files are then burned to it.",
-                "Erase and burn", answered, icon="dialog-warning")
+                self.window, _("Erase this disc?"),
+                f"{warning}\n" + _("The files are then burned to it."),
+                _("Erase and burn"), answered, icon="dialog-warning")
         else:
-            dialogs.confirm(self.window, "Write to the disc?", warning, "Burn",
-                            answered, icon="dialog-warning")
+            dialogs.confirm(self.window, _("Write to the disc?"), warning,
+                            _("Burn"), answered, icon="dialog-warning")
 
     def _on_done(self, status, error):
         self.job = None
@@ -701,16 +713,18 @@ class BurnPage(Gtk.Box):
         """The headline and the detail of a burn that has ended."""
         if status == 0:
             if self._simulated:
-                return "Test write finished", "Nothing was written to the disc."
-            return "Burned and verified", "The disc holds exactly what was sent."
-        return self._failure(error), "The details say what happened."
+                return (_("Test write finished"),
+                        _("Nothing was written to the disc."))
+            return (_("Burned and verified"),
+                    _("The disc holds exactly what was sent."))
+        return self._failure(error), _("The details say what happened.")
 
     def _failure(self, error):
         if error.startswith("VERIFY FAILED"):
-            return "Verification failed: the disc does not hold what was sent."
+            return _("Verification failed: the disc does not hold what was sent.")
         if self._written and error.startswith("cancelled"):
-            return "Written, but the verification was cancelled."
-        return f"Failed: {error}"
+            return _("Written, but the verification was cancelled.")
+        return _("Failed: {error}").format(error=error)
 
     def _set_running(self, running):
         self.cancel.set_visible(running)

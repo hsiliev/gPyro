@@ -8,6 +8,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 from gpyro import dialogs, disc, fit, grid, hint, pyro, tree
 from gpyro.compilation import (SUFFIX, Compilation, CompilationError, below,
                                outermost, size_of)
+from gpyro.i18n import _
 
 
 class EditorPage(Gtk.Box):
@@ -28,15 +29,15 @@ class EditorPage(Gtk.Box):
 
         tools = Gtk.Box(spacing=8)
         self.volume = Gtk.Entry(text=self.compilation.volume, max_length=32,
-                                hexpand=True, tooltip_text="Disc name",
-                                placeholder_text="Disc name")
+                                hexpand=True, tooltip_text=_("Disc name"),
+                                placeholder_text=_("Disc name"))
         self.volume.connect("changed", self._on_volume)
         tools.append(self.volume)
         self.append(tools)
         views = self._views()
         self.fit = fit.Fit(self._show_total)
         self.total = self.fit.total
-        self.burn = Gtk.Button(label="Burn…")
+        self.burn = Gtk.Button(label=_("Burn…"))
         self.burn.add_css_class("suggested-action")
         self.burn.connect("clicked", self._on_burn)
         self.fit.line.append(self.burn)
@@ -94,9 +95,9 @@ class EditorPage(Gtk.Box):
         box.add_css_class("linked")
         buttons = {}
         for view, icon, tooltip in (
-                ("grid", "view-grid-symbolic", "Icon view"),
-                ("list", "view-list-symbolic", "List view"),
-                ("compact", "view-compact-symbolic", "Compact view")):
+                ("grid", "view-grid-symbolic", _("Icon view")),
+                ("list", "view-list-symbolic", _("List view")),
+                ("compact", "view-compact-symbolic", _("Compact view"))):
             button = Gtk.ToggleButton(icon_name=icon, tooltip_text=tooltip,
                                       group=buttons.get("grid"))
             button.connect("toggled", self._on_view, view)
@@ -134,11 +135,11 @@ class EditorPage(Gtk.Box):
         self._drop_replaced()
         self._add_nodes(entries)
         if errors:
-            dialogs.error(self.window, "Not everything was added",
+            dialogs.error(self.window, _("Not everything was added"),
                           "\n".join(errors), icon="dialog-warning")
 
     def save(self):
-        dialog = dialogs.file_dialog("Save compilation", "gPyro compilations",
+        dialog = dialogs.file_dialog(_("Save compilation"), _("gPyro compilations"),
                                      [f"*{SUFFIX}"])
         dialog.set_initial_name(
             GLib.path_get_basename(self.path) if self.path
@@ -155,15 +156,16 @@ class EditorPage(Gtk.Box):
         if not os.path.exists(path):
             self._write(path)
             return
-        dialogs.confirm(self.window, f"Replace {os.path.basename(path)}?",
-                        "A compilation with this name is already there.",
-                        "Replace", lambda yes: yes and self._write(path))
+        dialogs.confirm(self.window,
+                        _("Replace {name}?").format(name=os.path.basename(path)),
+                        _("A compilation with this name is already there."),
+                        _("Replace"), lambda yes: yes and self._write(path))
 
     def _write(self, path):
         try:
             self.compilation.save(path)
         except OSError as error:
-            dialogs.error(self.window, "Cannot save", str(error))
+            dialogs.error(self.window, _("Cannot save"), str(error))
             return
         self.path, self.dirty = path, False
 
@@ -210,9 +212,9 @@ class EditorPage(Gtk.Box):
             self._delete(nodes)
             return
         dialogs.confirm(
-            self.window, "Remove from the list?",
-            "What you unticked or removed inside it is forgotten. Your files "
-            "stay on this computer.", "Remove",
+            self.window, _("Remove from the list?"),
+            _("What you unticked or removed inside it is forgotten. Your files "
+              "stay on this computer."), _("Remove"),
             lambda yes: yes and self._delete(nodes), icon="dialog-warning")
 
     def _delete(self, nodes):
@@ -243,11 +245,11 @@ class EditorPage(Gtk.Box):
         self._describe_shown()
         self._show_total()
 
-    def _on_burn(self, *_):
+    def _on_burn(self, *_args):
         try:
             files = self.compilation.arguments()
         except CompilationError as error:
-            dialogs.error(self.window, "Cannot burn", str(error))
+            dialogs.error(self.window, _("Cannot burn"), str(error))
             return
         self.window.show_burn(files=files, volume=self.compilation.volume,
                               size=sum(map(self._bytes,

@@ -6,6 +6,7 @@ from gi.repository import Gio, GLib, GObject, Gtk, Pango
 
 from gpyro.compilation import list_folder
 from gpyro.gauge import COLOURS
+from gpyro.i18n import _
 
 
 
@@ -53,7 +54,7 @@ def note(node):
              for name, _, _ in list_folder(node.path))
     listed = [part for part in parts if part not in entry.removed]
     ticked = sum(part not in entry.left_out for part in listed)
-    return f"{ticked} of {len(listed)}"
+    return _("{ticked} of {total}").format(ticked=ticked, total=len(listed))
 
 
 def tick_box(node, act):
@@ -81,8 +82,8 @@ def dress(widget, box, node):
     (widget.add_css_class if left else widget.remove_css_class)("left-out")
     box.set_active(node.state == "")
     box.set_inconsistent(node.state == "mixed")  # a dash
-    box.set_tooltip_text({"": "On the disc", "left": "Off the disc",
-                          "mixed": "Partly on the disc"}[node.state])
+    box.set_tooltip_text(_({"": "On the disc", "left": "Off the disc",
+                            "mixed": "Partly on the disc"}[node.state]))
     widget.note.set_label(node.note)
     widget.note.set_visible(bool(node.note))
 

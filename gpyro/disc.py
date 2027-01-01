@@ -9,6 +9,8 @@ import os
 import re
 from dataclasses import dataclass
 
+from gpyro.i18n import _
+
 INFO = re.compile(r"(.+), (blank|appendable|complete|in an unknown state), (\d+) MiB free")
 SPEEDS = re.compile(r"Write speeds: ([\d, ]+) kB/s")
 # Rewritten in place, whatever they hold.
@@ -94,11 +96,11 @@ def cannot_write(table, device):
 def problem(disc, *, size, image, cannot):
     """Why the disc cannot take `size` bytes, or None if it can."""
     if disc is None:
-        return "Insert a disc that can be written, then refresh."
+        return _("Insert a disc that can be written, then refresh.")
     if disc.kind not in OVERWRITABLE | SEQUENTIAL:
-        return f"A {disc.kind} cannot be written."
+        return _("A {kind} cannot be written.").format(kind=disc.kind)
     if disc.kind in cannot:
-        return f"This drive cannot write a {disc.kind}."
+        return _("This drive cannot write a {kind}.").format(kind=disc.kind)
     erased = must_blank(disc, image)
     if (disc.kind in SEQUENTIAL and not erased
             and (reason := _session_problem(disc, image))):
@@ -106,8 +108,9 @@ def problem(disc, *, size, image, cannot):
     needed = math.ceil(size / (1 << 20))
     free = room(disc, image)
     if needed > free and not fits_once_erased(disc, needed, image):
-        return (f"It does not fit: {needed} MiB are needed and the {disc.kind} "
-                f"has {free} MiB free.")
+        return _("It does not fit: {needed} MiB are needed and the {kind} has "
+                 "{free} MiB free.").format(needed=needed, kind=disc.kind,
+                                            free=free)
     return None
 
 
@@ -137,11 +140,12 @@ def room(disc, image):
 def _session_problem(disc, image):
     """What can be wrong with a disc that is written in sessions."""
     if disc.state not in ("blank", "appendable"):
-        return f"The {disc.kind} is closed."
+        return _("The {kind} is closed.").format(kind=disc.kind)
     if disc.interrupted:
-        return "A burn was interrupted on this disc; run `pyro close` first."
+        return _("A burn was interrupted on this disc; run `pyro close` first.")
     if image and disc.state == "appendable":
-        return f"The {disc.kind} already holds data: an image needs a blank disc."
+        return _("The {kind} already holds data: an image needs a blank disc."
+                 ).format(kind=disc.kind)
     return None
 
 
@@ -170,16 +174,20 @@ def writable(disc):
 
 def describe(disc, free):
     """The disc in words; `free` is its free space as text."""
+    return _description(disc).format(kind=disc.kind, free=free)
+
+
+def _description(disc):
     if disc.state == "blank":
-        return f"Blank {disc.kind}, {free} free"
+        return _("Blank {kind}, {free} free")
     if disc.state == "in an unknown state":
-        return f"{disc.kind} in an unknown state"
+        return _("{kind} in an unknown state")
     if disc.state == "complete" and disc.kind in SEQUENTIAL:
-        return f"Closed {disc.kind}"
+        return _("Closed {kind}")
     if disc.kind in OVERWRITABLE:
         # A new burn starts at the beginning: all of it is there, and all goes.
-        return f"{disc.kind} with files on it, which will be erased. It holds {free}"
-    return f"{disc.kind} with files on it, {free} free"
+        return _("{kind} with files on it, which will be erased. It holds {free}")
+    return _("{kind} with files on it, {free} free")
 
 
 def left(seconds, done, total):
@@ -187,7 +195,9 @@ def left(seconds, done, total):
     if done * 50 < total or not seconds:
         return "–"  # too early to tell
     rest = seconds * (total - done) / done
-    return "under 1 min" if rest < 60 else f"{math.ceil(rest / 60)} min"
+    if rest < 60:
+        return _("under 1 min")
+    return _("{minutes} min").format(minutes=math.ceil(rest / 60))
 
 
 def speed_choices(disc, size):
@@ -197,7 +207,8 @@ def speed_choices(disc, size):
     for speed in sorted(disc.speeds or [single]):
         label = f"{round(speed / single, 1):g}x"
         minutes = max(1, round(size / (speed * 1000) / 60))
-        choices.setdefault(label, (speed, label, f"{minutes} min"))
+        time = _("{minutes} min").format(minutes=minutes)
+        choices.setdefault(label, (speed, label, time))
     return list(choices.values())
 
 

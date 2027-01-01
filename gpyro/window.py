@@ -4,6 +4,7 @@ from gi.repository import Gio, Gtk
 
 from gpyro import dialogs, pyro
 from gpyro.burn import BurnPage
+from gpyro.i18n import _
 from gpyro.compilation import (IMAGE_SUFFIXES, SUFFIX, Compilation,
                                CompilationError, is_image)
 from gpyro.editor import EditorPage
@@ -23,23 +24,15 @@ class MainWindow(Gtk.ApplicationWindow):
                 ("add-files", "Add files", "open_multiple"),
                 ("add-folders", "Add folders", "select_multiple_folders")):
             action = Gio.SimpleAction.new(name, None)
+            # The title becomes the file dialog's, translated each time it opens.
             action.connect("activate",
-                           lambda *_, t=title, m=method: self.page.choose(t, m))
+                           lambda *_args, t=title, m=method: self.page.choose(_(t), m))
             self.add_action(action)
-        files = Gio.Menu()
-        for name, label, callback in (("new", "New", self.new_compilation),
-                                      ("open", "Open…", self.open)):
+        for name, callback in (("new", self.new_compilation),
+                               ("open", self.open)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda *_, f=callback: f())
             self.add_action(action)
-            files.append(label, f"win.{name}")
-        # A line is drawn between sections.
-        menu = Gio.Menu()
-        menu.append_section(None, files)
-        for label, action in (("About gPyro", "app.about"), ("Quit", "app.quit")):
-            section = Gio.Menu()
-            section.append(label, action)
-            menu.append_section(None, section)
 
         delete = Gio.SimpleAction.new("delete", None)
         delete.connect("activate", lambda *_: self.page.delete_selected())
@@ -47,30 +40,29 @@ class MainWindow(Gtk.ApplicationWindow):
         self.add_action(delete)
 
         header = Gtk.HeaderBar()
-        self.back = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
+        self.back = Gtk.Button(icon_name="go-previous-symbolic")
         self.back.connect("clicked", lambda *_: self.go_back())
         header.pack_start(self.back)
         self._adding = Gtk.Box()
         self._adding.add_css_class("linked")
         self.add_buttons = [
-            Gtk.Button(icon_name=icon, action_name=action, tooltip_text=tooltip)
-            for icon, action, tooltip in (
-                ("document-new-symbolic", "win.add-files", "Add files"),
-                ("folder-new-symbolic", "win.add-folders", "Add folders"))]
+            Gtk.Button(icon_name=icon, action_name=action)
+            for icon, action in (
+                ("document-new-symbolic", "win.add-files"),
+                ("folder-new-symbolic", "win.add-folders"))]
         for button in self.add_buttons:
             self._adding.append(button)
         header.pack_start(self._adding)
         self.delete_button = Gtk.Button(
-            icon_name="user-trash-symbolic", action_name="win.delete",
-            tooltip_text="Remove from the list (Delete)")
+            icon_name="user-trash-symbolic", action_name="win.delete")
         header.pack_start(self.delete_button)
         self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
-                                          menu_model=menu)
+                                          menu_model=self._build_menu())
         header.pack_end(self.menu_button)
         self.save_button = Gtk.Button(icon_name="document-save-symbolic",
-                                      action_name="win.save",
-                                      tooltip_text="Save compilation (Ctrl+S)")
+                                      action_name="win.save")
         header.pack_end(self.save_button)
+        self._retranslate_header()
         self.set_titlebar(header)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
@@ -82,6 +74,54 @@ class MainWindow(Gtk.ApplicationWindow):
         self.pages.append(root)
         self.back.set_visible(False)
         self.connect("close-request", self._on_close_request)
+
+    def _build_menu(self):
+        """The hamburger menu, in the current language; a line between sections."""
+        files = Gio.Menu()
+        files.append(_("New"), "win.new")
+        files.append(_("Open…"), "win.open")
+        menu = Gio.Menu()
+        menu.append_section(None, files)
+        settings = Gio.Menu()
+        settings.append(_("Preferences…"), "app.preferences")
+        menu.append_section(None, settings)
+        for label, action in ((_("About gPyro"), "app.about"),
+                              (_("Quit"), "app.quit")):
+            section = Gio.Menu()
+            section.append(label, action)
+            menu.append_section(None, section)
+        return menu
+
+    def _retranslate_header(self):
+        self.back.set_tooltip_text(_("Back"))
+        for button, tooltip in zip(self.add_buttons,
+                                   (_("Add files"), _("Add folders"))):
+            button.set_tooltip_text(tooltip)
+        self.delete_button.set_tooltip_text(_("Remove from the list (Delete)"))
+        self.save_button.set_tooltip_text(_("Save compilation (Ctrl+S)"))
+
+    def relocalize(self):
+        """Show the current language. Pages are made anew, but a burn that
+        runs, or shows how it ended, is left as it is."""
+        self.menu_button.set_menu_model(self._build_menu())
+        self._retranslate_header()
+        root = self.pages[0]
+        editor = EditorPage(self, root.compilation, root.path)
+        editor.dirty = root.dirty
+        self._swap(0, editor)
+        for number, page in enumerate(self.pages[1:], 1):
+            if not page.busy and not page.progress.get_visible():
+                self._swap(number, BurnPage(self, self.program, size=page.size,
+                                            **page.source))
+        self.update_delete()
+
+    def _swap(self, number, page):
+        """Put `page` where another of the same kind is."""
+        old, self.pages[number] = self.pages[number], page
+        self.stack.add_child(page)
+        if self.stack.get_visible_child() is old:
+            self.stack.set_visible_child(page)
+        self.stack.remove(old)
 
     @property
     def page(self):
@@ -97,7 +137,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._unless_unsaved(lambda: self._replace(EditorPage(self)))
 
     def open(self):
-        dialog = dialogs.file_dialog("Open", "Compilations and disc images",
+        dialog = dialogs.file_dialog(_("Open"), _("Compilations and disc images"),
                                      [SUFFIX, *IMAGE_SUFFIXES])
         dialogs.choose(dialog.open, dialog.open_finish, self,
                        lambda file: self.open_file(file.get_path()))
@@ -197,15 +237,15 @@ class MainWindow(Gtk.ApplicationWindow):
         if not self.pages[0].dirty:
             proceed()
             return
-        dialogs.confirm(self, "Discard the changes?",
-                        "The compilation has changes that are not saved.",
-                        "Discard", lambda yes: yes and proceed())
+        dialogs.confirm(self, _("Discard the changes?"),
+                        _("The compilation has changes that are not saved."),
+                        _("Discard"), lambda yes: yes and proceed())
 
-    def _on_close_request(self, *_):
+    def _on_close_request(self, *_args):
         """Returns True to keep the window open."""
         if any(isinstance(p, BurnPage) and p.busy for p in self.pages):
-            dialogs.error(self, "A burn is running",
-                          "Wait for it to finish, or cancel it first.",
+            dialogs.error(self, _("A burn is running"),
+                          _("Wait for it to finish, or cancel it first."),
                           icon="dialog-information")
             return True
         if self.pages[0].dirty:

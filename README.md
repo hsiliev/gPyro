@@ -50,6 +50,13 @@ separate process, so a crash of the window cannot ruin a disc.
 **New**, **Open…**, and dropping a `.gpyro`, `.iso` or `.img` file all do what you
 would expect; the installed package also opens `.gpyro` files with gPyro.
 
+## Languages
+
+English, German, French, Russian and Bulgarian. gPyro follows the language of the
+desktop; **Preferences…** in the menu (Ctrl+,) picks another, at once. What `pyro`
+itself says, and the parts GTK draws (file dialogs, sizes, the About window), are
+not changed by that choice.
+
 ## Not implemented
 
 - Audio CDs.

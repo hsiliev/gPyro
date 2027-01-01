@@ -11,9 +11,10 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from gpyro import APP_ID
+from gpyro import APP_ID, config, i18n
 from gpyro.app import Application
 from gpyro.compilation import Compilation
+from gpyro.preferences import Preferences
 
 
 def own_instance():
@@ -27,9 +28,14 @@ def own_instance():
 class ApplicationTest(unittest.TestCase):
     def setUp(self):
         # The window looks into the drives when it opens: touch none.
-        patch = mock.patch.dict(os.environ, {"PYRO": "/bin/false"})
+        config = tempfile.TemporaryDirectory()
+        self.addCleanup(config.cleanup)
+        patch = mock.patch.dict(os.environ, {
+            "PYRO": "/bin/false", "XDG_CONFIG_HOME": config.name,
+            "LANGUAGE": "", "LC_ALL": "C.UTF-8"})
         patch.start()
         self.addCleanup(patch.stop)
+        self.addCleanup(i18n.set_language, "en")
 
     def test_activate_opens_an_empty_compilation_and_quit_ends_it(self):
         app = own_instance()
@@ -106,6 +112,28 @@ class ApplicationTest(unittest.TestCase):
         app.run([])
         self.assertIn("gPyro", shown)
         self.assertEqual(selected, [])
+
+    def test_a_language_chosen_in_preferences_shows_at_once_and_stays(self):
+        seen = []
+        app = own_instance()
+
+        def check(app):
+            window = app.get_windows()[0]
+            window.page.volume.set_text("HOLIDAY")
+            preferences = Preferences(window, app._relocalize)
+            preferences.language.set_selected(2)  # Deutsch
+            seen.extend((preferences.get_title(), window.page.burn.get_label(),
+                         window.back.get_tooltip_text(),
+                         window.page.compilation.volume, window.page.dirty,
+                         config.language()))
+            preferences.destroy()
+            window.page.dirty = False
+            app.quit()
+
+        app.connect_after("activate", check)
+        app.run([])
+        self.assertEqual(seen, ["Einstellungen", "Brennen…", "Zurück",
+                                "HOLIDAY", True, "de"])
 
     def test_the_window_icon_has_a_size_to_be_drawn_at(self):
         # GTK 4 finds a loose icon file but gives the window no icon from it.

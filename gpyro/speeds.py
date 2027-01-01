@@ -3,6 +3,7 @@
 from gi.repository import Gtk
 
 from gpyro import disc
+from gpyro.i18n import _
 
 SLOWEST = "Slowest, the safest choice."
 FASTER = "Faster speeds can leave more read errors on the disc."
@@ -30,12 +31,12 @@ class Speeds(Gtk.Box):
         for speed, label, time in disc.speed_choices(found, size):
             button = _button(label, time, first)
             button.connect("toggled", self._on_chosen, speed, label,
-                           SLOWEST if first is None else FASTER)
+                           _(SLOWEST if first is None else FASTER))
             self.row.append(button)
             first = first or button
         first.set_active(True)
         if not found.speeds:
-            self.note.set_label(UNKNOWN)
+            self.note.set_label(_(UNKNOWN))
 
     def _on_chosen(self, button, speed, label, note):
         if button.get_active():

@@ -3,6 +3,7 @@
 from gi.repository import GLib, Gtk
 
 from gpyro import disc, gauge
+from gpyro.i18n import _
 
 FOLLOWS, KEPT = "Keep this disc", "Kept. Click to follow the files"
 
@@ -51,15 +52,18 @@ class Fit(Gtk.Box):
         number = disc.smallest(total) if self._kept is None else self._kept
         for each, stop in enumerate(self.stops):
             stop.set_active(each == number)
-            stop.set_tooltip_text(KEPT if each == self._kept else FOLLOWS)
+            stop.set_tooltip_text(_(KEPT if each == self._kept else FOLLOWS))
         kind, capacity = disc.LADDER[number]
-        return (kind if self._kept is None else f"{kind} (kept)"), capacity
+        if self._kept is not None:
+            kind = _("{kind} (kept)").format(kind=kind)
+        return kind, capacity
 
     def _say(self, items, total, name, capacity):
         """The words under the discs; `total` is None while sizes are counted."""
-        text = f"{len(items)} {'item' if len(items) == 1 else 'items'}, "
+        count = _("{count} item") if len(items) == 1 else _("{count} items")
+        text = count.format(count=len(items)) + ", "
         if total is None:
-            text += "counting…"
+            text += _("counting…")
         else:
             text += (f"{GLib.format_size(total)}. "
                      f"{_verdict(name, capacity - total, items)}")
@@ -82,7 +86,9 @@ def _verdict(name, room, items):
     """How the files and a disc of that name go together."""
     size = GLib.format_size(abs(room))
     if room < 0:
-        return f"{size} too big for a {name}."
-    if not items:
-        return f"Room for {size} on a {name}."
-    return f"Fits on a {name}, {size} free."
+        text = _("{size} too big for a {name}.")
+    elif not items:
+        text = _("Room for {size} on a {name}.")
+    else:
+        text = _("Fits on a {name}, {size} free.")
+    return text.format(size=size, name=name)

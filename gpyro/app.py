@@ -7,7 +7,8 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from gpyro import APP_ID, __version__, gauge, spiral  # noqa: E402
+from gpyro import APP_ID, __version__, config, gauge, i18n, spiral  # noqa: E402
+from gpyro.preferences import Preferences  # noqa: E402
 from gpyro.window import MainWindow  # noqa: E402
 
 
@@ -47,6 +48,8 @@ class Application(Gtk.Application):
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
+        # The saved language, or the system's while none is chosen.
+        i18n.set_language(i18n.resolve(config.language()))
         # An installed icon is found by name; from a checkout it needs the folder.
         if display := Gdk.Display.get_default():
             Gtk.IconTheme.get_for_display(display).add_search_path(
@@ -59,6 +62,7 @@ class Application(Gtk.Application):
         Gtk.Window.set_default_icon_name(APP_ID)
         for name, callback, accel in (
             ("about", self._on_about, None),
+            ("preferences", self._on_preferences, "<Primary>comma"),
             ("quit", self._on_quit, "<Primary>q"),
         ):
             action = Gio.SimpleAction.new(name, None)
@@ -82,6 +86,15 @@ class Application(Gtk.Application):
         path = files[0].get_path()
         if path:
             window.open_from_desktop(path)
+
+    def _on_preferences(self, *_):
+        Preferences(self.props.active_window, self._relocalize).present()
+
+    def _relocalize(self):
+        """After a language change, make each window show the new language."""
+        for window in self.get_windows():
+            if isinstance(window, MainWindow):
+                window.relocalize()
 
     def _on_quit(self, *_):
         # Closing asks about a running burn or unsaved changes; the

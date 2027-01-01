@@ -3,6 +3,7 @@
 from gi.repository import Gtk, Pango
 
 from gpyro import tree
+from gpyro.i18n import _
 
 ICON_SIZE = 96
 COMPACT_ICON_SIZE = 24
@@ -69,7 +70,7 @@ class Grid(Gtk.Box):
         self._top, self._act = top, act
         self._inside = []  # the folders gone into, outermost first
         self.bar = Gtk.Box(spacing=8, margin_top=4, margin_start=4)
-        self.up = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Back up")
+        self.up = Gtk.Button(icon_name="go-up-symbolic", tooltip_text=_("Back up"))
         self.up.connect("clicked", lambda *_: self._show(self._inside[:-1]))
         self.where = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.START)
         self.bar.append(self.up)

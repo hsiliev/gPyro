@@ -5,6 +5,8 @@ import os
 import tempfile
 from dataclasses import dataclass, field
 
+from gpyro.i18n import _
+
 SUFFIX = ".gpyro"
 IMAGE_SUFFIXES = (".iso", ".img")
 
@@ -123,13 +125,15 @@ class Compilation:
         try:
             source.encode()
         except UnicodeEncodeError:
-            raise CompilationError(f"{source!r}: the name is not valid UTF-8")
+            raise CompilationError(
+                _("{name}: the name is not valid UTF-8").format(name=repr(source)))
         name = os.path.basename(chosen)
         if not name:
-            raise CompilationError("the whole file system cannot be added")
+            raise CompilationError(_("the whole file system cannot be added"))
         same = [e for e in self.entries if e.target == name]
         if same and not same[0].off:
-            raise CompilationError(f"{name} is already on the disc")
+            raise CompilationError(
+                _("{name} is already on the disc").format(name=name))
         for old in same:
             self.entries.remove(old)
         entry = Entry(source, name)
@@ -141,7 +145,8 @@ class Compilation:
         wanted = self.on_disc()
         missing = [e.source for e in wanted if not os.path.lexists(e.source)]
         if missing:
-            raise CompilationError("no longer there: " + ", ".join(missing))
+            raise CompilationError(_("no longer there: {names}").format(
+                names=", ".join(missing)))
         return [argument for entry in wanted
                 for source, target in self._pieces(
                     entry, entry.source, entry.target, "")
@@ -181,7 +186,8 @@ class Compilation:
                 data = json.load(file)
             # Version 1 also stored a file system; the disc decides that now.
             if data["version"] not in (1, 2, 3, 4):
-                raise CompilationError(f"{path}: made by a newer gPyro")
+                raise CompilationError(
+                    _("{path}: made by a newer gPyro").format(path=path))
             entries = [Entry(e["source"], e["target"], e.get("left_out", []),
                              e.get("off", False), e.get("removed", []))
                        for e in data["entries"]]
@@ -191,7 +197,8 @@ class Compilation:
                     or len({e.target for e in entries}) < len(entries)):
                 raise ValueError("bad value")
         except (OSError, ValueError, KeyError, TypeError) as error:
-            raise CompilationError(f"{path}: not a compilation ({error})") from error
+            raise CompilationError(_("{path}: not a compilation ({error})").format(
+                path=path, error=error)) from error
         return result
 
 
@@ -239,13 +246,15 @@ def _inside(folder):
     try:
         os.listdir(folder)
     except OSError as error:
-        raise CompilationError(f"cannot read {folder}: {error}") from error
+        raise CompilationError(_("cannot read {folder}: {error}").format(
+            folder=folder, error=error)) from error
     found = list_folder(folder)
-    for _, path, _ in found:
+    for _name, path, _kind_of in found:
         try:
             path.encode()
         except UnicodeEncodeError:
-            raise CompilationError(f"{path!r}: the name is not valid UTF-8")
+            raise CompilationError(
+                _("{name}: the name is not valid UTF-8").format(name=repr(path)))
     return found
 
 

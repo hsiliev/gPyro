@@ -61,10 +61,14 @@ a statement that spans several. Those have not been run.
 |---|---|
 | `main.py` | Entry point |
 | `gpyro/app.py` | `Gtk.Application`, menu actions, icon |
+| `gpyro/i18n.py` | The language in use and `_()`; follows the desktop's locale unless one is chosen; no GTK |
+| `gpyro/translations.py` | German, French, Russian and Bulgarian, keyed by the English text |
+| `gpyro/config.py` | Saved settings, `~/.config/gpyro/settings.json`: the language alone; no GTK |
+| `gpyro/preferences.py` | The Preferences window |
 | `gpyro/window.py` | Main window: the compilation with the burn page over it; menu New and Open; unsaved and busy guards; what a drop on an empty compilation does (`open_dropped`) |
 | `gpyro/editor.py` | Files and folders of a data disc |
 | `gpyro/tree.py` | The rows of the editor's tree; what is below a folder is read from disk when it is opened. The "on the disc" tick box of rows and tiles |
-| `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; there are no saved preferences |
+| `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; it is not saved |
 | `gpyro/hint.py` | The empty compilation: the drive, whose tray opens while files are dragged over |
 | `gpyro/drive.py` | Draws the drive from the icon, moving the parts it names `tray`, `shadow` and `ground`: keep those ids |
 | `gpyro/fit.py` | Below the files: the bar, the discs under it, and whether the files fit |
@@ -128,6 +132,20 @@ sources are `pyro/src/app.rs`, `args.rs` and `run.rs` in libpyro:
 - SIGINT ends a burn safely and unlocks the tray.
 - Files are passed as `--map SOURCE /TARGET`, three arguments each, so that
   nothing in a name is read as anything but the name.
+
+## Translations
+
+Every text a user reads goes through `i18n._`, at the time it is shown, with
+`str.format` for what varies; never build the key. Add it to all four catalogues:
+`tests/test_i18n.py` fails if one lacks a text, has one no longer used, or changes a
+placeholder. `_` is the translator, so never use it as a throwaway where `_()` is
+called (the same test checks). A text kept in a constant is listed in the test's
+`NAMED`. What `pyro` prints stays English, and is matched in English.
+
+A change of language rebuilds the compilation page, and a burn page still at its
+settings; one that is burning or shows its result is left as it is. Rows opened in
+the tree close. GTK's own texts and `GLib.format_size` follow the desktop's locale,
+not the choice. The translations have not been reviewed by native speakers.
 
 ## Compilation files
 

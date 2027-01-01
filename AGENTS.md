@@ -63,9 +63,10 @@ a statement that spans several. Those have not been run.
 | `gpyro/app.py` | `Gtk.Application`, menu actions, icon |
 | `gpyro/i18n.py` | The language in use and `_()`; follows the desktop's locale unless one is chosen; no GTK |
 | `gpyro/translations.py` | German, French, Russian and Bulgarian, keyed by the English text |
-| `gpyro/config.py` | Saved settings, `~/.config/gpyro/settings.json`: the language alone; no GTK |
-| `gpyro/preferences.py` | The Preferences window |
-| `gpyro/window.py` | Main window: the compilation with the burn page over it; menu New and Open; unsaved and busy guards; what a drop on an empty compilation does (`open_dropped`) |
+| `gpyro/config.py` | Saved settings, `~/.config/gpyro/settings.json`: the language and the files used last; no GTK |
+| `gpyro/recent.py` | The compilations and images last saved or opened, with the sizes last counted, and the disc they fill; no GTK |
+| `gpyro/menu.py` | The header's menu: New, Open, the recent files, language (`app.language`), About, Quit. A popover of its own, not a menu model; made anew on a change of language |
+| `gpyro/window.py` | Main window: the compilation with the burn page over it; New, Open and the recent files; unsaved and busy guards; what a drop on an empty compilation does (`open_dropped`) |
 | `gpyro/editor.py` | Files and folders of a data disc |
 | `gpyro/tree.py` | The rows of the editor's tree; what is below a folder is read from disk when it is opened. The "on the disc" tick box of rows and tiles |
 | `gpyro/grid.py` | The same files as tiles, big or compact, one folder at a time. The view chosen lives in `window.view`, for one run; it is not saved |
@@ -280,6 +281,11 @@ launcher in `/usr/bin`, the desktop entry, the `.gpyro` file type and the icon. 
 
 Release notes come from `CHANGELOG.md` (`packaging/notes.sh`): add the version's section
 before its tag, or the release fails.
+
+**A release includes a new `docs/demo.gif`**: before the tag, remake it, look through its
+frames and commit it, so the README shows what is being released:
+
+    PYTHONPATH=. LC_ALL=C.UTF-8 LANGUAGE= /usr/bin/python3 tests/gif.py docs/demo.gif
 
 **`pyro` is a package of its own** (the owner's choice), built by `packaging/build-deb.sh`
 of libpyro and attached to its releases from 0.0.3. `control` `Depends` on it from

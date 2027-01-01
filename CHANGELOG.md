@@ -2,6 +2,12 @@
 
 Each release takes its notes from here: add a section `## <version>` before tagging.
 
+## 0.3.2
+
+- The menu lists the last three compilations and images, each with its size and
+  how full a disc it makes.
+- The language is chosen in the menu; the Preferences window is gone.
+
 ## 0.3.1
 
 - Writing, verifying and checking look the same: the disc and the speed graph

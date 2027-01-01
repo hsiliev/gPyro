@@ -51,13 +51,16 @@ separate process, so a crash of the window cannot ruin a disc.
 **Check a disc…** compares a burned disc with the files of the compilation, byte
 for byte, and lists what cannot be read, differs or is missing.
 
+The menu also offers the last three compilations and images, each with its size
+and how full a disc it makes.
+
 **New**, **Open…**, and dropping a `.gpyro`, `.iso` or `.img` file all do what you
 would expect; the installed package also opens `.gpyro` files with gPyro.
 
 ## Languages
 
 English, German, French, Russian and Bulgarian. gPyro follows the language of the
-desktop; **Preferences…** in the menu (Ctrl+,) picks another, at once. What `pyro`
+desktop; **Language** in the menu picks another, at once. What `pyro`
 itself says, and the parts GTK draws (file dialogs, sizes, the About window), are
 not changed by that choice.
 

@@ -152,9 +152,7 @@ class WindowTest(unittest.TestCase):
         self.errors.append((title, detail))
         self.icons.append(icon)
 
-    def choose(self, start, _finish, _parent, on_chosen):
-        dialog = getattr(start, "__self__", None)
-        self.suggested = dialog and dialog.get_initial_name()
+    def choose(self, _start, _finish, _parent, on_chosen):
         on_chosen(self.picked.pop(0))
 
     def path(self, name):
@@ -1728,9 +1726,14 @@ class WindowTest(unittest.TestCase):
             ("The disc is not readable",
              "2 files cannot be read back. Burn them to another disc."))
         self.assertFalse(page.details.get_expanded())  # the list says it
-        self.assertEqual(self.saved_list(page),
-                         "a: cannot be read\nb: cannot be read\n")
-        self.assertEqual(self.suggested, "a-differences.txt")  # as the image
+        made, make = [], dialogs.file_dialog
+        with mock.patch.object(
+                dialogs, "file_dialog",
+                lambda *args: made.append(make(*args)) or made[-1]):
+            self.assertEqual(self.saved_list(page),
+                             "a: cannot be read\nb: cannot be read\n")
+        self.assertEqual(made[0].get_initial_name(),
+                         "a-differences.txt")  # as the image
         figure = page.view.facts[3][0]
         self.assertTrue(figure.has_css_class("error"))  # red
         os.remove(self.path("pyro.each"))

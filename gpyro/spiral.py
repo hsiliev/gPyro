@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 
 from gi.repository import Gtk
 
+from gpyro import rate
+
 # Of half the drawing's width: where the first and the last sector lie.
 INNER, OUTER = 0.34, 0.95
 TURNS = 18
@@ -38,6 +40,9 @@ class Burnt:
     head: int = None  # the sector at the laser; None when it is at rest
     low: bool = False  # the drive's buffer
     pulse: float = STILL  # how far the ring around the laser has spread, 0 to 1
+    chosen: float = 0  # the speed asked for, in multiples of 1x
+    writing: rate.Meter = field(default_factory=rate.Meter)
+    reading: rate.Meter = field(default_factory=rate.Meter)
 
 
 def rgb(colour):
@@ -62,7 +67,7 @@ def point(t, size):
     return size / 2 + out * math.cos(angle), size / 2 + out * math.sin(angle)
 
 
-def _colour(context, colour):
+def set_colour(context, colour):
     context.set_source_rgb(*(part / 255 for part in rgb(colour)))
 
 
@@ -72,7 +77,7 @@ def _track(context, size, first, last, colour, width):
     context.move_to(*point(first, size))
     for step in range(1, steps + 1):
         context.line_to(*point(first + (last - first) * step / steps, size))
-    _colour(context, colour)
+    set_colour(context, colour)
     context.set_line_width(width)
     context.stroke()
 
@@ -81,9 +86,9 @@ def _circle(context, x, y, r, fill=None, line=3):
     context.new_sub_path()
     context.arc(x, y, r, 0, 2 * math.pi)
     if fill:
-        _colour(context, fill)
+        set_colour(context, fill)
         context.fill_preserve()
-    _colour(context, INK)
+    set_colour(context, INK)
     context.set_line_width(line)
     context.stroke()
 
@@ -104,7 +109,7 @@ def draw(context, size, burnt):
     """Draw the disc of `burnt` in a square `size` wide, with cairo."""
     half = size / 2
     gap = (OUTER - INNER) * half / TURNS
-    _colour(context, BLANK)
+    set_colour(context, BLANK)
     context.arc(half, half, 0.98 * half, 0, 2 * math.pi)
     context.new_sub_path()
     context.arc_negative(half, half, (INNER - 0.03) * half, 2 * math.pi, 0)

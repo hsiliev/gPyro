@@ -1461,6 +1461,40 @@ class WindowTest(unittest.TestCase):
             page.cancel.emit("clicked")
             wait_until(lambda: not page.busy)
 
+    def test_the_speed_of_writing_and_reading_back_is_measured(self):
+        self.window.show_burn(image=self.big("a.iso", 4_000_000))
+        page = self.window.page
+        wait_until(page.start.get_sensitive)
+        clock = [0]
+
+        def at(seconds, *event):
+            clock[0] = seconds * 1_000_000
+            page._on_event(event)
+
+        with mock.patch.object(dialogs, "confirm"), \
+                mock.patch.object(burn.GLib, "get_monotonic_time",
+                                  lambda: clock[0]):
+            page.start.emit("clicked")
+            wait_until(lambda: page.job.asking)
+            self.assertEqual(page.speed_figure.get_label(), "–")
+            at(1, "progress", 10, 97, 100, 1000)
+            at(2, "progress", 20, 97, 2804, 10000)  # 2704 sectors: 4x
+            self.assertEqual(page.speed_figure.get_label(), "4.0×")
+            self.assertEqual(page.graph.burnt.chosen, 1)  # 1x was asked for
+            at(3, "message", "Verifying...")
+            self.assertEqual(page.speed_figure.get_label(), "–")
+            at(4, "verifying", 10, 100, 10000)
+            at(5, "verifying", 20, 5509, 10000)
+            self.assertEqual(page.speed_figure.get_label(), "8.0×")
+            page._end(0)
+            self.assertEqual(page.speed_figure.get_label(), "–")
+            self.assertEqual(
+                page._result(0, "")[1],
+                "Written at 4.0×, read back at 8.0×. "
+                "The disc holds exactly what was sent.")
+            page.cancel.emit("clicked")
+            wait_until(lambda: not page.busy)
+
     def test_the_header_adds_files_or_folders_to_the_compilation(self):
         buttons = self.window.add_buttons
         self.assertEqual(

@@ -154,6 +154,11 @@ def _family(disc):
                  if disc.kind.startswith(prefix)), (None, 0))
 
 
+def single_speed(disc):
+    """1x of the disc's kind, in kB/s."""
+    return _family(disc)[1]
+
+
 def best_udf(disc):
     """The UDF version that suits the disc, or None."""
     return _family(disc)[0]
@@ -202,7 +207,7 @@ def left(seconds, done, total):
 
 def speed_choices(disc, size):
     """[(kB/s, "4x", "11 min")] for writing `size` bytes, the slowest first."""
-    single = _family(disc)[1]
+    single = single_speed(disc)
     choices = {}
     for speed in sorted(disc.speeds or [single]):
         label = f"{round(speed / single, 1):g}x"

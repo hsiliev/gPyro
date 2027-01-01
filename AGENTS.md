@@ -76,6 +76,8 @@ a statement that spans several. Those have not been run.
 | `gpyro/speeds.py` | The speeds as a row of buttons with the time each takes |
 | `gpyro/buffer.py` | When a low buffer is pointed out; no GTK |
 | `gpyro/spiral.py` | The disc of a burn, drawn with cairo: what was there before, written, verified and bad sectors; the figures below carry its colours |
+| `gpyro/graph.py` | Speed over the disc below the spiral, writing and reading back, drawn with cairo |
+| `gpyro/rate.py` | Speed from the sectors of pyro's progress lines; no GTK |
 | `gpyro/burn.py` | Drive, then proposed settings; in their place the progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
 | `gpyro/dialogs.py` | Questions and errors in Mint 27's layout (GTK 4's `AlertDialog` still has the old one); file dialogs and drops |
@@ -223,6 +225,11 @@ A buffer under 10% while writing is pointed out in orange: its figure, a ring ar
 laser, and the line under the headline. Not while it first fills (until over 80%) or in the
 last 1% of the disc; it stays 3 seconds at the lowest value seen (`buffer.Watch`). It is only
 as fine as `pyro`'s progress lines, one for each thousandth of the disc.
+
+The speed is not reported by `pyro`: `rate.Meter` times its progress lines, taking
+a reading no sooner than `rate.GAP` after the last, as lines arrive in bunches. So
+it includes the drive's buffer, mostly at the start. The average is of the whole
+pass and is said when the burn succeeds; a test write has none.
 
 ## Files already on the disc
 

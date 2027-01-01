@@ -8,7 +8,8 @@ import re
 
 from gi.repository import GLib, Gtk
 
-from gpyro import buffer, dialogs, disc, media, mounts, pyro, speeds, spiral
+from gpyro import (buffer, dialogs, disc, graph, media, mounts, pyro,
+                   rate, speeds, spiral)
 from gpyro.i18n import _
 
 # Where the kernel says what the drives can do.
@@ -114,8 +115,10 @@ class BurnPage(Gtk.Box):
         """What is shown of a burn: the disc and three figures."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
                       visible=False)
-        self.spiral = spiral.Spiral()
+        self.spiral = spiral.Spiral(least=150)
         box.append(self.spiral)
+        self.graph = graph.Graph()
+        box.append(self.graph)
         row = Gtk.Box(spacing=34, halign=Gtk.Align.CENTER)
         # The squares beside the names are the key to the disc.
         self.old, self.old_size, name, self.old_chip = _figure(row)
@@ -126,6 +129,9 @@ class BurnPage(Gtk.Box):
             column, big, small, chip = _figure(row)
             self.facts.append((big, small))
             self.chips.append(chip)
+        speed, self.speed_figure, name, _chip = _figure(row)
+        name.set_label(_("speed"))
+        row.reorder_child_after(speed, self.facts[0][0].get_parent())
         self.warning = column  # the last figure, the buffer while writing
         box.append(row)
         return box
@@ -537,8 +543,12 @@ class BurnPage(Gtk.Box):
                 else self._found.free_mib) * SECTORS_PER_MIB
         self._buffer = buffer.Watch()
         self._warn(False)
-        self.spiral.burnt = spiral.Burnt(capacity=free)
+        single = disc.single_speed(self._found) * 1000
+        self.spiral.burnt = self.graph.burnt = spiral.Burnt(
+            capacity=free, chosen=round(self.speeds.speed * 1000 / single, 1),
+            writing=rate.Meter(single), reading=rate.Meter(single))
         self.old.set_visible(False)
+        self._say_speed(None)
         self._figures(0, "written", "–", ("100%", _("buffer")))
         self._show_progress(True)
 
@@ -554,7 +564,21 @@ class BurnPage(Gtk.Box):
             small.set_label(name)
         _mark(self.chips[0], "written" if what == "written" else "verified")
         self._mark_bad(third == self._bad_places())
+        self._redraw()
+
+    def _redraw(self):
         self.spiral.queue_draw()
+        self.graph.queue_draw()
+
+    def _measure(self, meter, done):
+        """Take a reading of how fast the pass that runs goes."""
+        meter.see(self.spiral.burnt.start + done,
+                  GLib.get_monotonic_time() / 1e6)
+        self._say_speed(meter.latest)
+
+    def _say_speed(self, speed):
+        self.speed_figure.set_label("–" if speed is None else f"{speed:.1f}×")
+
 
     def _mark_bad(self, counting):
         """The last figure has a square while it counts bad places found."""
@@ -603,6 +627,7 @@ class BurnPage(Gtk.Box):
         self._total = total
         burnt.capacity = max(burnt.capacity, burnt.start + total)
         burnt.written, burnt.head = done, burnt.start + done
+        self._measure(burnt.writing, done)
         share, time = self._reached(done, total)
         self._figures(share, "written", time,
                       (f"{level}%", _("buffer")) if low is None
@@ -613,6 +638,7 @@ class BurnPage(Gtk.Box):
         done, total = self._sectors(percent, done, total)
         burnt = self.spiral.burnt
         burnt.verified, burnt.head = done, burnt.start + done
+        self._measure(burnt.reading, done)
         share, time = self._reached(done, total)
         self._figures(share, "verified", time, self._bad_places())
 
@@ -620,7 +646,7 @@ class BurnPage(Gtk.Box):
         self.spiral.burnt.bad.append((first, count))
         self._append(_("Bad sectors: {count} from sector {first}.").format(
             count=count, first=first))
-        self.spiral.queue_draw()
+        self._redraw()
 
     def _on_message(self, text):
         self._append(text)
@@ -632,7 +658,8 @@ class BurnPage(Gtk.Box):
         if text.startswith("closing"):
             self._warn(False)
             self.spiral.burnt.written = self._total
-            self.spiral.queue_draw()
+            self._say_speed(None)
+            self._redraw()
         # What follows writing: a tray to push in, then the reading back.
         if text.startswith(("Verifying", "Push the tray")):
             self._written = True
@@ -640,6 +667,7 @@ class BurnPage(Gtk.Box):
         if text.startswith("Verifying"):
             self._since = GLib.get_monotonic_time()
             self._figures(0, "verified", "–", self._bad_places())
+            self._say_speed(None)
             self._headline(
                 _("Verifying"),
                 _("Comparing it with what was sent. Do not open the tray."))
@@ -695,6 +723,7 @@ class BurnPage(Gtk.Box):
         self._warn(False)
         burnt = self.spiral.burnt
         burnt.head = None
+        self._say_speed(None)
         if status == 0:
             burnt.written = self._total
             if not self._simulated:
@@ -706,7 +735,7 @@ class BurnPage(Gtk.Box):
             for label, text in zip(self.facts[2], self._bad_places()):
                 label.set_label(text)
             self._mark_bad(True)
-        self.spiral.queue_draw()
+        self._redraw()
         self.done.set_visible(True)
 
     def _result(self, status, error):
@@ -715,9 +744,18 @@ class BurnPage(Gtk.Box):
             if self._simulated:
                 return (_("Test write finished"),
                         _("Nothing was written to the disc."))
-            return (_("Burned and verified"),
-                    _("The disc holds exactly what was sent."))
+            said = _("The disc holds exactly what was sent.")
+            return _("Burned and verified"), f"{self._averages()}{said}"
         return self._failure(error), _("The details say what happened.")
+
+    def _averages(self):
+        """The speeds over the whole burn, to go before what else is said."""
+        write = self.spiral.burnt.writing.average
+        read = self.spiral.burnt.reading.average
+        if write is None or read is None:
+            return ""
+        return _("Written at {write}, read back at {read}.").format(
+            write=f"{write:.1f}×", read=f"{read:.1f}×") + " "
 
     def _failure(self, error):
         if error.startswith("VERIFY FAILED"):

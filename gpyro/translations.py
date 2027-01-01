@@ -7,6 +7,17 @@ speed "x" are kept as they are.
 """
 
 DE = {
+    # Speed
+    "speed":
+        "Geschwindigkeit",
+    "written {speed}":
+        "geschrieben {speed}",
+    "read back {speed}":
+        "gelesen {speed}",
+    "{speed} chosen":
+        "{speed} gewählt",
+    "Written at {write}, read back at {read}.":
+        "Geschrieben mit {write}, zurückgelesen mit {read}.",
     # pyro
     "is {version}":
         "ist {version}",
@@ -242,6 +253,17 @@ DE = {
 }
 
 FR = {
+    # Speed
+    "speed":
+        "vitesse",
+    "written {speed}":
+        "écrit à {speed}",
+    "read back {speed}":
+        "relu à {speed}",
+    "{speed} chosen":
+        "{speed} choisie",
+    "Written at {write}, read back at {read}.":
+        "Gravé à {write}, relu à {read}.",
     # pyro
     "is {version}":
         "est en version {version}",
@@ -466,6 +488,17 @@ FR = {
 }
 
 RU = {
+    # Speed
+    "speed":
+        "скорость",
+    "written {speed}":
+        "запись {speed}",
+    "read back {speed}":
+        "чтение {speed}",
+    "{speed} chosen":
+        "выбрано {speed}",
+    "Written at {write}, read back at {read}.":
+        "Записано на {write}, прочитано на {read}.",
     # pyro
     "is {version}":
         "имеет версию {version}",
@@ -684,6 +717,17 @@ RU = {
 }
 
 BG = {
+    # Speed
+    "speed":
+        "скорост",
+    "written {speed}":
+        "запис {speed}",
+    "read back {speed}":
+        "четене {speed}",
+    "{speed} chosen":
+        "избрана {speed}",
+    "Written at {write}, read back at {read}.":
+        "Записано при {write}, прочетено при {read}.",
     # pyro
     "is {version}":
         "е версия {version}",

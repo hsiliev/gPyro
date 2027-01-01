@@ -17,15 +17,14 @@ from gi.repository import Gio, GLib
 
 from gpyro.i18n import _
 
-NEEDED = (0, 0, 3)  # the first pyro that says how far verification has got
+NEEDED = (0, 0, 5)  # the first pyro with `burn --each`
 QUESTION = "Type yes to continue:"
-# How far a burn has got, by the event it gives. An older pyro of the same
-# version does not say the sector: done and total are then None.
-SECTOR = r"(?:\s+sector (\d+)/(\d+))?"
+# How far a burn or a check has got, by the event it gives.
+SECTOR = r"\s+sector (\d+)/(\d+)"
 PROGRESS = {
     "progress": re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%" + SECTOR),
     "verifying": re.compile(r"verifying\s+(\d+)%" + SECTOR),
-    "reading": re.compile(r"reading\s+(\d+)%\s+sector (\d+)/(\d+)")}
+    "reading": re.compile(r"reading\s+(\d+)%" + SECTOR)}
 BAD = re.compile(r"bad sectors (\d+) (\d+)")
 # `target/release/pyro` of a libpyro checkout next to this one.
 CHECKOUT = Path(__file__).resolve().parents[2] / "libpyro/target/release/pyro"
@@ -90,8 +89,7 @@ def _progress(text):
     """The event of a progress line, or None."""
     for kind, pattern in PROGRESS.items():
         if match := pattern.fullmatch(text):
-            return (kind, *(None if figure is None else int(figure)
-                            for figure in match.groups()))
+            return (kind, *map(int, match.groups()))
     return None
 
 
@@ -187,7 +185,7 @@ def blank_args(device, full=False):
 def burn_args(device, *, image=None, files=(), volume=None, udf=None,
               simulate=False, keep_open=False, append=False, speed=0):
     """The arguments of `pyro burn`, for an image file or else for files."""
-    args = ["-d", device, "burn"]
+    args = ["-d", device, "burn", "--each"]
     if simulate:
         args.append("--simulate")
     if keep_open:

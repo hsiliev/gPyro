@@ -8,7 +8,7 @@ import re
 
 from gi.repository import GLib, Gtk
 
-from gpyro import (buffer, dialogs, disc, graph, mounts, pyro, rate,
+from gpyro import (buffer, dialogs, disc, mounts, passview, pyro, rate,
                    speeds, spiral)
 from gpyro.drivepage import DrivePage
 from gpyro.i18n import _
@@ -22,30 +22,6 @@ STARTS_AT = re.compile(r"Writing from sector (\d+)\.")
 # The disc formats offered: a name and the UDF version pyro adds for it.
 FORMATS = (("Standard (ISO 9660)", None), ("DVD (UDF 1.02)", "1.02"),
            ("Blu-ray (UDF 2.50)", "2.50"), ("Newest (UDF 2.60)", "2.60"))
-
-
-def _figure(row):
-    """A new figure at the end of the row: (column, value, name, its square)."""
-    column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-    column.add_css_class("fact")
-    big, small = Gtk.Label(), Gtk.Label()
-    big.add_css_class("title-4")
-    small.add_css_class("dim-label")
-    chip = Gtk.Box(width_request=11, height_request=11,
-                   valign=Gtk.Align.CENTER, visible=False)
-    line = Gtk.Box(spacing=7, halign=Gtk.Align.CENTER)
-    line.append(chip)
-    line.append(small)
-    column.append(big)
-    column.append(line)
-    row.append(column)
-    return column, big, small, chip
-
-
-def _mark(chip, colour):
-    """Show the square in a colour of the disc, or none."""
-    chip.set_visible(bool(colour))
-    chip.set_css_classes([f"chip-{colour}"] if colour else [])
 
 
 class BurnPage(DrivePage):
@@ -76,35 +52,11 @@ class BurnPage(DrivePage):
         self._what = f"{what}, {GLib.format_size(self.size)}"
         self.settings = self._settings()
         self.options.append(self.settings)
-        self.progress = self._progress()
-        self.body.append(self.progress)
+        self.view = self.progress = passview.PassView()
+        self.spiral, self.graph = self.view.spiral, self.view.graph
+        self.body.append(self.view)
         self.append(self._bottom())
         self._begin_looking()
-
-    def _progress(self):
-        """What is shown of a burn: the disc and three figures."""
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
-                      visible=False)
-        self.spiral = spiral.Spiral(least=150)
-        box.append(self.spiral)
-        self.graph = graph.Graph()
-        box.append(self.graph)
-        row = Gtk.Box(spacing=34, halign=Gtk.Align.CENTER)
-        # The squares beside the names are the key to the disc.
-        self.old, self.old_size, name, self.old_chip = _figure(row)
-        name.set_label(_("already on the disc"))
-        _mark(self.old_chip, "old")
-        self.facts, self.chips = [], []
-        for _number in range(3):
-            column, big, small, chip = _figure(row)
-            self.facts.append((big, small))
-            self.chips.append(chip)
-        speed, self.speed_figure, name, _chip = _figure(row)
-        name.set_label(_("speed"))
-        row.reorder_child_after(speed, self.facts[0][0].get_parent())
-        self.warning = column  # the last figure, the buffer while writing
-        box.append(row)
-        return box
 
     def _bottom(self):
         """What pyro said, folded away, beside the button that matters now."""
@@ -116,6 +68,12 @@ class BurnPage(DrivePage):
         self.details.set_child(Gtk.ScrolledWindow(
             child=self.log, min_content_height=110, has_frame=True))
         line.append(self.details)
+        self.save_list = Gtk.Button(label=_("Save list…"), visible=False,
+                                    valign=Gtk.Align.END)
+        self.save_list.connect("clicked", lambda *_: self.view.save(
+            self.window, self.source.get("volume") or
+            os.path.splitext(os.path.basename(self.source["image"]))[0]))
+        line.append(self.save_list)
         self.cancel = Gtk.Button(label=_("Cancel burn"), visible=False,
                                  valign=Gtk.Align.END)
         self.cancel.add_css_class("destructive-action")
@@ -232,6 +190,7 @@ class BurnPage(DrivePage):
         self.progress.set_visible(shown)
         self.options.set_visible(not shown)
         self.done.set_visible(False)
+        self.save_list.set_visible(False)
         self.start.set_visible(not shown)
 
     def _start_over(self):
@@ -421,24 +380,14 @@ class BurnPage(DrivePage):
         self.spiral.burnt = self.graph.burnt = spiral.Burnt(
             capacity=free, chosen=round(self.speeds.speed * 1000 / single, 1),
             writing=rate.Meter(single), reading=rate.Meter(single))
-        self.old.set_visible(False)
-        self._say_speed(None)
-        self._figures(0, "written", "–", ("100%", _("buffer")))
+        self.view.begin()
+        self.view.amount(0, self.size, "written")
+        self.view.buffer("100%", _("buffer"))
         self._show_progress(True)
 
-    def _figures(self, share, what, time, third):
+    def _amount(self, share, what):
         """share of the files is written or verified."""
-        done = (_("of {size} written") if what == "written"
-                else _("of {size} verified")).format(
-            size=GLib.format_size(self.size))
-        figures = ((GLib.format_size(int(self.size * share)), done),
-                   (time, _("left")), third)
-        for (big, small), (value, name) in zip(self.facts, figures):
-            big.set_label(value)
-            small.set_label(name)
-        _mark(self.chips[0], "written" if what == "written" else "verified")
-        self._mark_bad(third == self._bad_places())
-        self._redraw()
+        self.view.amount(int(self.size * share), self.size, what)
 
     def _redraw(self):
         self.spiral.queue_draw()
@@ -448,18 +397,7 @@ class BurnPage(DrivePage):
         """Take a reading of how fast the pass that runs goes."""
         meter.see(self.spiral.burnt.start + done,
                   GLib.get_monotonic_time() / 1e6)
-        self._say_speed(meter.latest)
-
-    def _say_speed(self, speed):
-        self.speed_figure.set_label("–" if speed is None else f"{speed:.1f}×")
-
-    def _mark_bad(self, counting):
-        """The last figure has a square while it counts bad places found."""
-        _mark(self.chips[2], "bad" if counting and self.spiral.burnt.bad else "")
-
-    def _bad_places(self):
-        count = len(self.spiral.burnt.bad)
-        return str(count), _("bad place") if count == 1 else _("bad places")
+        self.view.speed(meter.latest)
 
     def _reached(self, done, total):
         """(share done, time left) of the step that runs now."""
@@ -473,23 +411,15 @@ class BurnPage(DrivePage):
                 "question": self._ask}[kind]
         show(*values)
 
-    def _sectors(self, percent, done, total):
-        """(done, total) sectors; guessed from the files if pyro says none."""
-        if total is None:
-            total = max(self.size // SECTOR, 1)
-            done = total * percent // 100
-        return done, total
-
     def _warn(self, low):
         """Point out a low buffer, on the disc and at its figure."""
         self.spiral.set_low(low)
-        (self.warning.add_css_class if low
-         else self.warning.remove_css_class)("low-buffer")
+        (self.view.warning.add_css_class if low
+         else self.view.warning.remove_css_class)("low-buffer")
         (self.detail.remove_css_class if low
          else self.detail.add_css_class)("dim-label")
 
-    def _on_writing(self, percent, level, done, total):
-        done, total = self._sectors(percent, done, total)
+    def _on_writing(self, _percent, level, done, total):
         low = self._buffer.see(level, done / total,
                                GLib.get_monotonic_time() / 1e6)
         self._headline(
@@ -502,18 +432,22 @@ class BurnPage(DrivePage):
         burnt.written, burnt.head = done, burnt.start + done
         self._measure(burnt.writing, done)
         share, time = self._reached(done, total)
-        self._figures(share, "written", time,
-                      (f"{level}%", _("buffer")) if low is None
-                      else (f"{low}%", _("buffer low")))
+        self._amount(share, "written")
+        self.view.left(time)
+        if low is None:
+            self.view.buffer(f"{level}%", _("buffer"))
+        else:
+            self.view.buffer(f"{low}%", _("buffer low"))
         self._warn(low is not None)
 
-    def _on_verifying(self, percent, done, total):
-        done, total = self._sectors(percent, done, total)
+    def _on_verifying(self, _percent, done, total):
         burnt = self.spiral.burnt
         burnt.verified, burnt.head = done, burnt.start + done
         self._measure(burnt.reading, done)
         share, time = self._reached(done, total)
-        self._figures(share, "verified", time, self._bad_places())
+        self._amount(share, "verified")
+        self.view.left(time)
+        self.view.count()
 
     def _on_bad(self, first, count):
         self.spiral.burnt.bad.append((first, count))
@@ -522,6 +456,10 @@ class BurnPage(DrivePage):
         self._redraw()
 
     def _on_message(self, text):
+        if kind := self.view.said(text):
+            if kind != "file":  # there is one for every file
+                self._append(text)
+            return
         self._append(text)
         if self._then:
             return  # what pyro says while erasing adds nothing
@@ -531,7 +469,7 @@ class BurnPage(DrivePage):
         if text.startswith("closing"):
             self._warn(False)
             self.spiral.burnt.written = self._total
-            self._say_speed(None)
+            self.view.speed(None)
             self._redraw()
         # What follows writing: a tray to push in, then the reading back.
         if text.startswith(("Verifying", "Push the tray")):
@@ -539,8 +477,10 @@ class BurnPage(DrivePage):
             self.cancel.set_label(_("Cancel verification"))
         if text.startswith("Verifying"):
             self._since = GLib.get_monotonic_time()
-            self._figures(0, "verified", "–", self._bad_places())
-            self._say_speed(None)
+            self._amount(0, "verified")
+            self.view.left("–")
+            self.view.count()
+            self.view.speed(None)
             self._headline(
                 _("Verifying"),
                 _("Comparing it with what was sent. Do not open the tray."))
@@ -549,8 +489,8 @@ class BurnPage(DrivePage):
         """The burn adds to what takes the disc up to `sector`."""
         self.spiral.burnt.start = sector
         self.spiral.burnt.capacity += sector  # before the free part
-        self.old_size.set_label(GLib.format_size(sector * SECTOR))
-        self.old.set_visible(sector > 0)
+        self.view.old_size.set_label(GLib.format_size(sector * SECTOR))
+        self.view.old.set_visible(sector > 0)
 
     def _ask(self, warning):
         job = self.job
@@ -584,7 +524,8 @@ class BurnPage(DrivePage):
         if self._declined:  # nothing was done, so there is nothing to show
             self.back_to_settings()
             return
-        if status != 0:
+        # The list of files says what is wrong, if there is one.
+        if status != 0 and not self.view.problems:
             self.details.set_expanded(True)
         if error:
             self._append(error)
@@ -596,20 +537,20 @@ class BurnPage(DrivePage):
         self._warn(False)
         burnt = self.spiral.burnt
         burnt.head = None
-        self._say_speed(None)
+        self.view.speed(None)
+        self.view.finish()
         if status == 0:
             burnt.written = self._total
             if not self._simulated:
                 burnt.verified = self._total
-            self._figures(1, "written" if self._simulated else "verified",
-                          "0 min", self._bad_places())
+            self._amount(1, "written" if self._simulated else "verified")
+            self.view.left("0 min")
         else:
-            self.facts[1][0].set_label("–")
-            for label, text in zip(self.facts[2], self._bad_places()):
-                label.set_label(text)
-            self._mark_bad(True)
+            self.view.left("–")
+        self.view.count()
         self._redraw()
         self.done.set_visible(True)
+        self.save_list.set_visible(bool(self.view.problems))
 
     def _result(self, status, error):
         """The headline and the detail of a burn that has ended."""
@@ -619,7 +560,27 @@ class BurnPage(DrivePage):
                         _("Nothing was written to the disc."))
             said = _("The disc holds exactly what was sent.")
             return _("Burned and verified"), f"{self._averages()}{said}"
+        if error.startswith("VERIFY FAILED") and (lost := self._lost_files()):
+            return lost
         return self._failure(error), _("The details say what happened.")
+
+    def _lost_files(self):
+        """(headline, detail) if all that went wrong is files, else None."""
+        rows = self.view.problems
+        if not rows or not all(row.is_file for row in rows):
+            return None
+        count = len(rows)
+        if all(row.kind == "unreadable" for row in rows):
+            detail = (_("1 file cannot be read back. Burn it to another disc.")
+                      if count == 1 else
+                      _("{count} files cannot be read back. Burn them to "
+                        "another disc."))
+            return _("The disc is not readable"), detail.format(count=count)
+        detail = (_("1 file is not as sent. Burn it to another disc.")
+                  if count == 1 else
+                  _("{count} files are not as sent. Burn them to another disc."))
+        return (_("The disc does not hold what was sent"),
+                detail.format(count=count))
 
     def _averages(self):
         """The speeds over the whole burn, to go before what else is said."""

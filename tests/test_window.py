@@ -18,7 +18,7 @@ from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from gpyro import burn, checkpage, dialogs, disc, drivepage, pyro, rate  # noqa: E402
 from gpyro import editor as editor_module  # noqa: E402
-from gpyro import i18n, media, mounts  # noqa: E402
+from gpyro import i18n, media, mounts, passview  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
 from gpyro.compilation import size_of as real_size_of  # noqa: E402
@@ -29,7 +29,7 @@ from gpyro.window import MainWindow  # noqa: E402
 
 FAKE = r"""#!/bin/sh
 case "$*" in
---version) cat "$0.version" 2>/dev/null || echo 'pyro 0.0.4';;
+--version) cat "$0.version" 2>/dev/null || echo 'pyro 0.0.5';;
 # How many sectors an image takes; without the file, a pyro that cannot say.
 iso*) echo "$*" > "$0.iso"; cat "$0.sectors" 2>/dev/null || exit 2;;
 *" check "*) echo "$*" > "$0.checked"
@@ -60,6 +60,7 @@ drives) cat "$0.drives" 2>/dev/null || echo '/dev/sr9  FAKE BURNER 1';;
    trap 'printf "\npyro: cancelled. An unfinished disc.\n" >&2; exit 1' INT
    case "$*" in *--simulate*) exit 0;; esac
    printf '\nclosing...\nVerifying...\n\rverifying  40%%  sector 40/100' >&2
+   [ -e "$0.each" ] && { printf '\n'; cat "$0.each"; } >&2
    case "$(cat "$0.verify" 2>/dev/null)" in
    # Ends with the test's folder, should the test not cancel it.
    slow) while [ -e "$0" ]; do sleep 0.05; done;;
@@ -151,7 +152,9 @@ class WindowTest(unittest.TestCase):
         self.errors.append((title, detail))
         self.icons.append(icon)
 
-    def choose(self, _start, _finish, _parent, on_chosen):
+    def choose(self, start, _finish, _parent, on_chosen):
+        dialog = getattr(start, "__self__", None)
+        self.suggested = dialog and dialog.get_initial_name()
         on_chosen(self.picked.pop(0))
 
     def path(self, name):
@@ -1115,7 +1118,7 @@ class WindowTest(unittest.TestCase):
         self.file("pyro.version", "pyro 0.0.2\n")
         self.window.show_burn(image=self.file("a.iso"))
         page = self.window.page
-        self.assertIn("pyro 0.0.3 or later is needed", page.status.get_label())
+        self.assertIn("pyro 0.0.5 or later is needed", page.status.get_label())
         self.assertFalse(page.start.get_sensitive())
 
     def fit(self, disc="DVD+RW, blank, 4483 MiB free", files=(("a.txt", "abc"),)):
@@ -1237,7 +1240,8 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.names(editor), ["folder"])
 
     def facts(self, page):
-        return [(big.get_label(), small.get_label()) for big, small in page.facts]
+        return [(big.get_label(), small.get_label())
+                for big, small in page.view.facts]
 
     def finished_burn(self):
         page = self.burn()
@@ -1255,7 +1259,7 @@ class WindowTest(unittest.TestCase):
         size = GLib.format_size(3)
         self.assertEqual(self.facts(page)[0],
                          (GLib.format_size(1), f"of {size} verified"))
-        self.assertEqual(self.facts(page)[2], ("0", "bad places"))
+        self.assertEqual(self.facts(page)[3], ("0", "problems"))
         self.assertEqual(page.status.get_label(), "Verifying")
         # pyro does not lock the tray to read the disc back.
         self.assertIn("Do not open the tray.", page.detail.get_label())
@@ -1323,7 +1327,7 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(page.start.get_visible() or page.options.get_visible())
         self.assertEqual(page.spiral.burnt.verified, 100)
         self.assertIsNone(page.spiral.burnt.head)
-        self.assertEqual(self.facts(page)[1], ("0 min", "left"))
+        self.assertEqual(self.facts(page)[2], ("0 min", "left"))
         self.assertFalse(page.details.get_expanded())
         old = self.window.page
         page.done.emit("clicked")
@@ -1366,9 +1370,9 @@ class WindowTest(unittest.TestCase):
         self.file("pyro.verify", "bad")
         page = self.finished_burn()
         self.assertEqual(page.spiral.burnt.bad, [(16, 16)])
-        self.assertEqual(self.facts(page)[2], ("1", "bad place"))
+        self.assertEqual(self.facts(page)[3], ("0", "problems"))
         self.assertIn("Verification failed", page.status.get_label())
-        self.assertTrue(page.details.get_expanded())
+        self.assertTrue(page.details.get_expanded())  # nothing else says why
         self.assertTrue(page.done.get_visible())
 
     def test_a_test_write_is_not_verified(self):
@@ -1397,7 +1401,7 @@ class WindowTest(unittest.TestCase):
                              (1000, 420, 1420))
             self.assertEqual(burnt.capacity, 1000 + 4483 * 512)
             self.assertEqual(
-                [self.facts(page)[i] for i in (0, 2)],
+                [self.facts(page)[i] for i in (0, 3)],
                 [(GLib.format_size(420_000),
                   f"of {GLib.format_size(1_000_000)} written"), ("97%", "buffer")])
             self.assertEqual(page.status.get_label(), "Writing at 1x")
@@ -1409,7 +1413,7 @@ class WindowTest(unittest.TestCase):
     def key(self, page):
         """The colours the figures are marked with, as a key to the disc."""
         return [next((c for c in chip.get_css_classes() if c != "chip"), None)
-                if chip.get_visible() else None for chip in page.chips]
+                if chip.get_visible() else None for chip in page.view.chips]
 
     def test_the_figures_are_the_key_to_the_disc(self):
         self.window.show_burn(image=self.big("a.iso", 1_000_000))
@@ -1418,19 +1422,22 @@ class WindowTest(unittest.TestCase):
         with mock.patch.object(dialogs, "confirm"):
             page.start.emit("clicked")
             wait_until(lambda: page.job.asking)
-            self.assertFalse(page.old.get_visible())  # nothing was there before
+            self.assertFalse(page.view.old.get_visible())  # nothing was there before
             page._on_event(("progress", 10, 97, 100, 1000))
-            self.assertEqual(self.key(page), ["chip-written", None, None])
+            self.assertEqual(self.key(page), ["chip-written", None, None, None])
             page._on_event(("message", "Writing from sector 12410."))
-            self.assertTrue(page.old.get_visible())
-            self.assertEqual(page.old_size.get_label(), GLib.format_size(12410 * 2048))
-            self.assertTrue(page.old_chip.has_css_class("chip-old"))
+            self.assertTrue(page.view.old.get_visible())
+            self.assertEqual(page.view.old_size.get_label(), GLib.format_size(12410 * 2048))
+            self.assertTrue(page.view.old_chip.has_css_class("chip-old"))
             page._on_event(("message", "Verifying..."))
             page._on_event(("verifying", 10, 100, 1000))
-            self.assertEqual(self.key(page), ["chip-verified", None, None])
+            self.assertEqual(self.key(page),
+                             ["chip-verified", None, None, None])
             page._on_event(("bad", 12500, 16))
             page._on_event(("verifying", 20, 200, 1000))
-            self.assertEqual(self.key(page), ["chip-verified", None, "chip-bad"])
+            page._on_event(("message", "unreadable: a"))
+            self.assertEqual(self.key(page),
+                             ["chip-verified", None, None, "chip-bad"])
             page.cancel.emit("clicked")
             wait_until(lambda: not page.busy)
 
@@ -1440,8 +1447,8 @@ class WindowTest(unittest.TestCase):
         wait_until(page.start.get_sensitive)
 
         def shown():
-            return (self.facts(page)[2], page.spiral.burnt.low,
-                    page.warning.has_css_class("low-buffer"),
+            return (self.facts(page)[3], page.spiral.burnt.low,
+                    page.view.warning.has_css_class("low-buffer"),
                     "The buffer is low" in page.detail.get_label())
 
         with mock.patch.object(dialogs, "confirm"):
@@ -1453,19 +1460,7 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(shown(), (("8%", "buffer low"), True, True, True))
             page._on_event(("message", "closing..."))
             self.assertFalse(page.spiral.burnt.low
-                             or page.warning.has_css_class("low-buffer"))
-            page.cancel.emit("clicked")
-            wait_until(lambda: not page.busy)
-
-    def test_a_pyro_that_says_no_sector_still_fills_the_disc(self):
-        self.window.show_burn(image=self.big("a.iso", 2_048_000))
-        page = self.window.page
-        wait_until(page.start.get_sensitive)
-        with mock.patch.object(dialogs, "confirm"):
-            page.start.emit("clicked")
-            wait_until(lambda: page.job.asking)
-            page._on_event(("progress", 40, 97, None, None))
-            self.assertEqual(page.spiral.burnt.written, 400)  # of 1000 sectors
+                             or page.view.warning.has_css_class("low-buffer"))
             page.cancel.emit("clicked")
             wait_until(lambda: not page.busy)
 
@@ -1484,18 +1479,18 @@ class WindowTest(unittest.TestCase):
                                   lambda: clock[0]):
             page.start.emit("clicked")
             wait_until(lambda: page.job.asking)
-            self.assertEqual(page.speed_figure.get_label(), "–")
+            self.assertEqual(page.view.facts[1][0].get_label(), "–")
             at(1, "progress", 10, 97, 100, 1000)
             at(2, "progress", 20, 97, 2804, 10000)  # 2704 sectors: 4x
-            self.assertEqual(page.speed_figure.get_label(), "4.0×")
+            self.assertEqual(page.view.facts[1][0].get_label(), "4.0×")
             self.assertEqual(page.graph.burnt.chosen, 1)  # 1x was asked for
             at(3, "message", "Verifying...")
-            self.assertEqual(page.speed_figure.get_label(), "–")
+            self.assertEqual(page.view.facts[1][0].get_label(), "–")
             at(4, "verifying", 10, 100, 10000)
             at(5, "verifying", 20, 5509, 10000)
-            self.assertEqual(page.speed_figure.get_label(), "8.0×")
+            self.assertEqual(page.view.facts[1][0].get_label(), "8.0×")
             page._end(0)
-            self.assertEqual(page.speed_figure.get_label(), "–")
+            self.assertEqual(page.view.facts[1][0].get_label(), "–")
             self.assertEqual(
                 page._result(0, "")[1],
                 "Written at 4.0×, read back at 8.0×. "
@@ -1521,9 +1516,18 @@ class WindowTest(unittest.TestCase):
         wait_until(lambda: not page.busy)
         return page
 
-    def listed(self, page):
-        found = page.found.get_buffer()
-        return found.get_text(*found.get_bounds(), False)
+    def read_so_far(self, page):
+        return page.view.facts[0][0].get_label()
+
+    def saved_list(self, page):
+        self.picked = [Gio.File.new_for_path(self.path("list.txt"))]
+        page.save_list.emit("clicked")
+        with open(self.path("list.txt")) as saved:
+            return saved.read()
+
+    def pyro_says(self, page, text):
+        for event in pyro.Parser().feed(text):
+            page._on_event(event)
 
     def test_there_is_a_disc_to_check_once_there_is_something_to_compare(self):
         editor = self.editor()
@@ -1540,32 +1544,36 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(asked.read(), f"-d /dev/sr9 check --each --map "
                              f"{self.path('a.txt')} /a.txt\n")
         self.assertFalse(os.path.exists(self.path("pyro.args")))  # no burn
-        self.assertFalse(page.results.get_visible())
-        # Nothing is left to wait for, and no speed is being measured.
-        self.assertEqual((page.speed.get_label(), page.left.get_label()),
-                         ("", ""))
+        self.assertFalse(page.view.listing.get_visible())
+        self.assertFalse(page.save_list.get_visible())
+        # Everything is read, and nothing is left to wait for.
+        size = GLib.format_size(2000 * 2048)
+        self.assertEqual(self.facts(page), [
+            (size, f"of {size} checked"), ("–", "speed"), ("0 min", "left"),
+            ("0", "problems")])
         page.done.emit("clicked")
         self.assertIsInstance(self.window.page, EditorPage)
 
-    def test_what_differs_is_listed_by_kind(self):
+    def test_what_differs_is_listed(self):
         page = self.checked(differences="missing: b\nunreadable: c/d\n"
                                         "differs: a.txt\nonly on the disc: e\n")
         self.assertEqual(page.status.get_label(), "The disc differs from DATA")
         self.assertEqual(page.detail.get_label(), "2 of 3 files match.")
+        self.assertEqual(self.facts(page)[3], ("3", "problems"))
+        self.assertEqual(self.problems(page), [
+            ("b", "missing"), ("c/d", "cannot be read"), ("a.txt", "different")])
+        self.assertTrue(page.progress.get_visible())  # the disc stays
         self.assertEqual(
-            self.listed(page),
-            "Cannot be read (1)\n    c/d\nDifferent on the disc (1)\n    a.txt\n"
-            "Missing from the disc (1)\n    b\nOnly on the disc (1)\n    e\n")
-        self.picked = [Gio.File.new_for_path(self.path("list.txt"))]
-        page.save_list.emit("clicked")
-        with open(self.path("list.txt")) as saved:
-            self.assertEqual(saved.read(), self.listed(page))
+            self.saved_list(page),
+            "b: missing\nc/d: cannot be read\na.txt: different\n"
+            "e: only on the disc\n")
 
     def test_files_only_on_the_disc_are_listed_and_it_still_matches(self):
         page = self.checked(differences="only on the disc: old.txt\n")
         self.assertEqual(page.status.get_label(), "The disc matches DATA")
-        self.assertIn("old.txt", self.listed(page))
-        self.assertTrue(page.results.get_visible())
+        self.assertEqual(self.facts(page)[3], ("0", "problems"))
+        self.assertTrue(page.view.listing.get_visible())
+        self.assertEqual(self.saved_list(page), "old.txt: only on the disc\n")
 
     def test_a_check_that_cannot_be_made_is_said(self):
         page = self.checked(stuck="")
@@ -1576,7 +1584,7 @@ class WindowTest(unittest.TestCase):
         self.file("pyro.slow", "")
         page = self.check_page()
         page.start.emit("clicked")
-        wait_until(lambda: page.percent.get_label() == "40%")
+        wait_until(lambda: self.read_so_far(page) == GLib.format_size(800 * 2048))
         self.assertEqual(page.spiral.burnt.verified, 800)  # of 2000 sectors
         self.assertTrue(self.window.emit("close-request"))
         self.assertEqual(self.errors[-1][0], "A check is running")
@@ -1600,10 +1608,10 @@ class WindowTest(unittest.TestCase):
             page.start.emit("clicked")
             self.assertTrue(page.graph.get_visible())
             self.assertIs(page.graph.burnt, page.spiral.burnt)
-            self.assertEqual(page.speed.get_label(), "–")
+            self.assertEqual(self.facts(page)[1], ("–", "speed"))
             at(1, 10)
             at(2, 44)  # 680 sectors of 2048 bytes in a second, 1x DVD is 676
-            self.assertEqual(page.speed.get_label(), "1.0×")
+            self.assertEqual(self.facts(page)[1], ("1.0×", "speed"))
             self.assertEqual(page.graph.burnt.reading.samples,
                              [(880, page.graph.burnt.reading.latest)])
         page.cancel.emit("clicked")
@@ -1617,14 +1625,14 @@ class WindowTest(unittest.TestCase):
             page._on_event(event)
         self.assertEqual((page.spiral.burnt.verified, page.graph.burnt.capacity),
                          (7, 9000))
-        self.assertEqual(page.left.get_label(), "")  # too early to tell
+        self.assertEqual(self.facts(page)[2], ("–", "left"))  # too early
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
 
     def test_the_chart_stays_after_the_check_with_the_average(self):
         page = self.checked(differences="differs: a.txt\n")
         self.assertTrue(page.graph.get_visible())
-        self.assertTrue(page.results.get_visible())
+        self.assertTrue(page.view.listing.get_visible())
         page.spiral.burnt.reading = meter = rate.Meter(676 * 2048)
         meter.see(0, 0)
         meter.see(1352, 2)
@@ -1632,41 +1640,37 @@ class WindowTest(unittest.TestCase):
 
     def problems(self, page):
         return [tuple(label.get_label() for label in (row.name, row.note))
-                for row in page.problems]
+                for row in page.view.problems]
 
     def test_a_check_shows_the_file_at_the_laser_and_the_problems_so_far(self):
         self.file("pyro.slow", "")
         page = self.check_page()
         page.start.emit("clicked")
-        wait_until(lambda: page.percent.get_label() == "40%")
+        wait_until(lambda: self.read_so_far(page) == GLib.format_size(800 * 2048))
         self.assertEqual(page.spiral.burnt.head, 800)  # the laser, as burning
         # Nothing takes room for problems until there is one.
-        self.assertTrue(page.file_line.get_visible())
-        self.assertFalse(page.watch.get_visible())
-        self.assertEqual(page.graph.get_content_height(), 150)
-
-        def pyro_says(text):
-            for event in pyro.Parser().feed(text):
-                page._on_event(event)
-
-        pyro_says("\nfile: a/1.jpg\n\nunreadable: a/1.jpg\n\nfile: a/2.jpg\n"
-                  "\nonly on the disc: x\n\ndiffers: b\n")
-        self.assertEqual(page.current.get_label(), "a/2.jpg")
-        self.assertTrue(page.watch.get_visible())
-        self.assertLess(page.graph.get_content_height(), 150)  # makes room
-        self.assertLess(page.spiral.get_content_height(), 150)
-        self.assertEqual(page.problems_head.get_label(), "Problems (2)")
+        view = page.view
+        self.assertTrue(view.file_line.get_visible())
+        self.assertFalse(view.listing.get_visible())
+        self.assertEqual(page.graph.get_content_height(), passview.GRAPH)
+        self.pyro_says(page,
+                       "\nfile: a/1.jpg\n\nunreadable: a/1.jpg\n\nfile: a/2.jpg\n"
+                       "\nonly on the disc: x\n\ndiffers: b\n")
+        self.assertEqual(view.current.get_label(), "a/2.jpg")
+        self.assertTrue(view.listing.get_visible())
+        self.assertEqual(page.graph.get_content_height(), passview.LOW_GRAPH)
+        self.assertEqual(self.facts(page)[3], ("2", "problems"))
         self.assertEqual(self.problems(page), [("a/1.jpg", "cannot be read"),
                                                ("b", "different")])
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
-        self.assertFalse(page.watch.get_visible())
-        self.assertFalse(page.file_line.get_visible())
+        self.assertTrue(view.listing.get_visible())  # what was found stays
+        self.assertTrue(page.save_list.get_visible())
+        self.assertFalse(view.file_line.get_visible())
         self.assertIsNone(page.spiral.burnt.head)
 
     def test_a_second_check_begins_with_no_problems(self):
         page = self.checked(differences="differs: a.txt\n")
-        self.assertFalse(page.watch.get_visible())
         self.assertIsNone(page.spiral.burnt.head)
         self.file("pyro.slow", "")
         os.remove(self.path("pyro.differences"))
@@ -1674,21 +1678,93 @@ class WindowTest(unittest.TestCase):
         page._start_over()
         wait_until(page.start.get_sensitive)
         page.start.emit("clicked")
-        self.assertEqual((self.problems(page), page.current.get_label()), ([], ""))
-        self.assertFalse(page.watch.get_visible())
-        self.assertEqual((page.graph.get_content_height(),
-                          page.spiral.get_content_height()), (150, 150))
+        self.assertEqual((self.problems(page), page.view.current.get_label()),
+                         ([], ""))
+        self.assertFalse(page.view.listing.get_visible())
+        self.assertFalse(page.save_list.get_visible())
+        self.assertEqual(page.graph.get_content_height(), passview.GRAPH)
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
+
+    def test_the_disc_and_the_graph_share_the_height_three_to_two(self):
+        page = self.check_page()
+        view = page.view
+        view.set_visible(True)
+        for height in (500, 800):
+            view.measure(Gtk.Orientation.VERTICAL, 600)
+            view.allocate(600, height, -1, None)
+            disc = page.spiral.get_height()
+            graph = page.graph.get_height() + page.graph.get_margin_top()
+            self.assertAlmostEqual(disc / graph, 1.5, delta=0.02)
+
+    def test_verifying_shows_the_file_and_the_problems_as_a_check_does(self):
+        self.file("pyro.verify", "slow")
+        self.file("pyro.each", "file: a/1.jpg\n\nunreadable: a/1.jpg\n\n"
+                               "file: a/2.jpg\n\ndiffers structure\n")
+        page = self.burn()
+        wait_until(lambda: len(page.view.problems) == 2)
+        self.assertEqual(page.view.current.get_label(), "a/2.jpg")
+        self.assertEqual(self.facts(page)[3], ("2", "problems"))
+        self.assertEqual(self.problems(page), [
+            ("a/1.jpg", "cannot be read"),
+            ("The disc’s list of files", "different")])
+        log = page.log.get_buffer()
+        said = log.get_text(*log.get_bounds(), False)
+        self.assertIn("unreadable: a/1.jpg", said)
+        self.assertNotIn("file: ", said)
+        page.cancel.emit("clicked")
+        wait_until(lambda: not page.busy)
+        self.assertFalse(page.view.file_line.get_visible())
+
+    def burned_with(self, each):
+        self.file("pyro.each", each)
+        self.file("pyro.verify", "bad")
+        return self.finished_burn()
+
+    def test_files_that_cannot_be_read_back_are_listed_and_can_be_saved(self):
+        page = self.burned_with("unreadable: a\n\nunreadable: b\n")
+        self.assertEqual(
+            (page.status.get_label(), page.detail.get_label()),
+            ("The disc is not readable",
+             "2 files cannot be read back. Burn them to another disc."))
+        self.assertFalse(page.details.get_expanded())  # the list says it
+        self.assertEqual(self.saved_list(page),
+                         "a: cannot be read\nb: cannot be read\n")
+        self.assertEqual(self.suggested, "a-differences.txt")  # as the image
+        figure = page.view.facts[3][0]
+        self.assertTrue(figure.has_css_class("error"))  # red
+        os.remove(self.path("pyro.each"))
+        os.remove(self.path("pyro.verify"))
+        page.back_to_settings()
+        wait_until(page.start.get_sensitive)
+        page.start.emit("clicked")
+        self.assertFalse(figure.has_css_class("error"))  # the buffer again
+        wait_until(lambda: not page.busy)
+        self.assertFalse(figure.has_css_class("error"))  # no problems
+
+    def test_a_file_that_differs_is_not_called_unreadable(self):
+        page = self.burned_with("differs: a\n")
+        self.assertEqual(
+            (page.status.get_label(), page.detail.get_label()),
+            ("The disc does not hold what was sent",
+             "1 file is not as sent. Burn it to another disc."))
+
+    def test_bad_sectors_of_an_image_that_names_no_files_are_listed(self):
+        page = self.burned_with("unreadable sectors 16 16\n")
+        self.assertEqual(self.problems(page),
+                         [("16 sectors from 16", "cannot be read")])
+        self.assertEqual(page.status.get_label(),
+                         "Verification failed: the disc does not hold what was sent.")
 
     def test_a_blank_disc_or_an_old_pyro_is_not_checked(self):
         page = self.check_page("CD-R, blank, 700 MiB free")
         self.assertIn("blank", page.verdict.get_label())
         self.assertFalse(page.start.get_sensitive())
-        self.file("pyro.version", "pyro 0.0.3\n")
+        self.file("pyro.version", "pyro 0.0.4\n")
         self.file("pyro.disc", "CD-R, complete, 0 MiB free\n")
         page.refresh.emit("clicked")
-        wait_until(lambda: "0.0.4 or later" in page.verdict.get_label())
+        wait_until(lambda: "0.0.5 or later" in page.status.get_label()
+                   + page.verdict.get_label())
         self.assertFalse(page.start.get_sensitive())
 
     def test_the_header_adds_files_or_folders_to_the_compilation(self):

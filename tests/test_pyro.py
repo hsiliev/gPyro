@@ -26,7 +26,7 @@ printf 'Writing 1 MiB to the DVD+RW.\nEverything on the disc will be lost.\n' >&
 printf 'Type yes to continue: ' >&2
 read answer
 [ "$answer" = yes ] || { printf '\npyro: cancelled.\n' >&2; exit 1; }
-printf '\rwriting  40%%  buffer  90%%\rwriting 100%%  buffer 100%%\nclosing...\n' >&2
+printf '\rwriting  40%%  buffer  90%%  sector 40/100\rwriting 100%%  buffer 100%%  sector 100/100\nclosing...\n' >&2
 printf 'Verifying...\nVerified: the disc holds what was sent.\n' >&2
 """
 
@@ -63,13 +63,13 @@ class ParserTest(unittest.TestCase):
 
     def test_output_split_anywhere(self):
         parser = pyro.Parser()
-        text = ("Writing.\nType yes to continue: \rwriting  40%  buffer  90%"
+        text = ("Writing.\nType yes to continue: \rwriting  40%  buffer  90%  sector 4/9"
                 "\nclosing...\n")
         events = [e for c in text for e in parser.feed(c)]
         self.assertEqual(
             [e for i, e in enumerate(events) if e not in events[:i]],
             [("message", "Writing."), ("question", "Writing."),
-             ("progress", 40, 90, None, None), ("message", "closing...")])
+             ("progress", 40, 90, 4, 9), ("message", "closing...")])
 
 
 class SectorTest(unittest.TestCase):
@@ -89,11 +89,12 @@ class SectorTest(unittest.TestCase):
 class VerifyProgressTest(unittest.TestCase):
     def test_how_far_the_verification_got_is_read(self):
         parser = pyro.Parser()
-        events = parser.feed("Verifying...\n\rverifying  40%")
-        events += parser.feed("\rverifying 100%\nVerified.\n")
+        events = parser.feed("Verifying...\n\rverifying  40%  sector 40/100")
+        events += parser.feed("\rverifying 100%  sector 100/100\nVerified.\n")
         self.assertEqual(
             [e for i, e in enumerate(events) if e not in events[:i]],
-            [("message", "Verifying..."), ("verifying", 40, None, None), ("verifying", 100, None, None),
+            [("message", "Verifying..."), ("verifying", 40, 40, 100),
+             ("verifying", 100, 100, 100),
              ("message", "Verified.")])
 
 
@@ -102,7 +103,7 @@ class JobTest(unittest.TestCase):
         events, results = run(program(self, BURN))
         question = next(e for e in events if e[0] == "question")
         self.assertIn("will be lost", question[1])
-        self.assertIn(("progress", 100, 100, None, None), events)
+        self.assertIn(("progress", 100, 100, 100, 100), events)
         self.assertEqual(results, [(0, "")])
 
     def test_no_and_cancel_at_the_question(self):
@@ -113,14 +114,14 @@ class JobTest(unittest.TestCase):
     def test_cancel_after_a_yes_interrupts_the_write(self):
         body = ("trap 'printf \"\\npyro: cancelled.\\n\" >&2; exit 1' INT\n"
                 "printf 'Type yes to continue: ' >&2\nread answer\n"
-                "printf '\\rwriting   1%%  buffer   1%%' >&2\n"
+                "printf '\\rwriting   1%%  buffer   1%%  sector 1/100' >&2\n"
                 "while true; do sleep 0.05; done\n")
         _, results = run(program(self, body), cancel_on="progress")
         self.assertEqual(results, [(1, "cancelled.")])
 
     def test_cancel_while_writing_interrupts(self):
         body = ("trap 'printf \"\\npyro: cancelled.\\n\" >&2; exit 1' INT\n"
-                "printf '\\rwriting   1%%  buffer   1%%' >&2\n"
+                "printf '\\rwriting   1%%  buffer   1%%  sector 1/100' >&2\n"
                 "while true; do sleep 0.05; done\n")
         _, results = run(program(self, body), cancel_on="progress")
         self.assertEqual(results, [(1, "cancelled.")])
@@ -130,7 +131,7 @@ class JobTest(unittest.TestCase):
         self.assertEqual(results, [(101, "pyro stopped unexpectedly")])
 
     def test_drives(self):
-        answers = "[ \"$1\" = --version ] && exec echo 'pyro 0.0.3'\n"
+        answers = "[ \"$1\" = --version ] && exec echo 'pyro 0.0.5'\n"
         path = program(self, answers + "echo '/dev/sr9  ACME BURNER   1 X1'\n")
         self.assertEqual(pyro.list_drives(path), [("/dev/sr9", "ACME BURNER 1 X1")])
         with self.assertRaises(pyro.PyroError):
@@ -142,29 +143,29 @@ class JobTest(unittest.TestCase):
     def test_arguments(self):
         # Unless asked: a real write, a closed disc; verification is never left out.
         self.assertEqual(pyro.burn_args("/dev/sr9", image="a.iso"),
-                         ["-d", "/dev/sr9", "burn", "--image", "a.iso"])
+                         ["-d", "/dev/sr9", "burn", "--each", "--image", "a.iso"])
         self.assertEqual(
             pyro.burn_args("/dev/sr9", image="a.iso", speed=706),
-            ["-d", "/dev/sr9", "burn", "--speed", "706",
+            ["-d", "/dev/sr9", "burn", "--each", "--speed", "706",
              "--image", "a.iso"])
         self.assertEqual(
             pyro.burn_args("/dev/sr9", files=["a=/a"], append=True),
-            ["-d", "/dev/sr9", "burn", "--append", "a=/a"])
+            ["-d", "/dev/sr9", "burn", "--each", "--append", "a=/a"])
         self.assertEqual(
             pyro.burn_args("/dev/sr9", files=["/a=/a"], volume="V", udf="2.50"),
-            ["-d", "/dev/sr9", "burn", "--volume", "V", "--udf-version", "2.50",
+            ["-d", "/dev/sr9", "burn", "--each", "--volume", "V", "--udf-version", "2.50",
              "/a=/a"])
 
 
 class VersionTest(unittest.TestCase):
     def test_pyro_must_be_new_enough(self):
-        for version in ("0.0.3", "0.1.0", "1.0.0"):
+        for version in ("0.0.5", "0.1.0", "1.0.0"):
             pyro.require(program(self, f"echo 'pyro {version}'\n"))
-        for body, found in (("echo 'pyro 0.0.2'\n", "is 0.0.2"),
+        for body, found in (("echo 'pyro 0.0.4'\n", "is 0.0.4"),
                             ("exit 2\n", "does not tell its version")):
             old = program(self, body)
             with self.assertRaisesRegex(pyro.PyroError,
-                                        f"0.0.3 or later is needed; {old} {found}"):
+                                        f"0.0.5 or later is needed; {old} {found}"):
                 pyro.require(old)
         with self.assertRaises(pyro.PyroError):
             pyro.require("/nonexistent/pyro")

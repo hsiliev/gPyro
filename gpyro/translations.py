@@ -13,8 +13,6 @@ DE = {
         "anders",
     "missing":
         "fehlt",
-    "Problems ({count})":
-        "Probleme ({count})",
     "Read at {speed} on average.":
         "Im Mittel mit {speed} gelesen.",
     # Checking a disc
@@ -42,8 +40,6 @@ DE = {
         "Disc wird geprüft",
     "Comparing it with {volume} on this computer.":
         "Vergleich mit {volume} auf diesem Rechner.",
-    "checked, {time} left":
-        "geprüft, noch {time}",
     "The check was cancelled.":
         "Die Prüfung wurde abgebrochen.",
     "The disc could not be checked":
@@ -56,14 +52,6 @@ DE = {
         "Alle {files} Dateien sind vorhanden und gleich.",
     "{matching} of {files} files match.":
         "{matching} von {files} Dateien stimmen überein.",
-    "Cannot be read":
-        "Nicht lesbar",
-    "Different on the disc":
-        "Auf der Disc anders",
-    "Missing from the disc":
-        "Fehlt auf der Disc",
-    "Only on the disc":
-        "Nur auf der Disc",
     "A check is running":
         "Eine Prüfung läuft",
     "Cannot check":
@@ -190,8 +178,6 @@ DE = {
     "left": "übrig",
     "buffer": "Puffer",
     "buffer low": "Puffer niedrig",
-    "bad place": "fehlerhafte Stelle",
-    "bad places": "fehlerhafte Stellen",
     "Bad sectors: {count} from sector {first}.":
         "Fehlerhafte Sektoren: {count} ab Sektor {first}.",
     "Verifying": "Prüfung",
@@ -311,6 +297,30 @@ DE = {
     "{path}: not a compilation ({error})":
         "{path}: keine Zusammenstellung ({error})",
     "cannot read {folder}: {error}": "{folder} kann nicht gelesen werden: {error}",
+    "problem":
+        "Problem",
+    "problems":
+        "Probleme",
+    "only on the disc":
+        "nur auf der Disc",
+    "of {size} checked":
+        "von {size} geprüft",
+    "The disc’s list of files":
+        "Die Dateiliste der Disc",
+    "{count} sectors from {first}":
+        "{count} Sektoren ab {first}",
+    "The disc is not readable":
+        "Die Disc ist nicht lesbar",
+    "1 file cannot be read back. Burn it to another disc.":
+        "1 Datei lässt sich nicht zurücklesen. Brennen Sie sie auf eine andere Disc.",
+    "{count} files cannot be read back. Burn them to another disc.":
+        "{count} Dateien lassen sich nicht zurücklesen. Brennen Sie sie auf eine andere Disc.",
+    "1 file is not as sent. Burn it to another disc.":
+        "1 Datei ist nicht wie gesendet. Brennen Sie sie auf eine andere Disc.",
+    "{count} files are not as sent. Burn them to another disc.":
+        "{count} Dateien sind nicht wie gesendet. Brennen Sie sie auf eine andere Disc.",
+    "The disc does not hold what was sent":
+        "Die Disc enthält nicht, was gesendet wurde",
 }
 
 FR = {
@@ -320,8 +330,6 @@ FR = {
         "différent",
     "missing":
         "absent",
-    "Problems ({count})":
-        "Problèmes ({count})",
     "Read at {speed} on average.":
         "Lu à {speed} en moyenne.",
     # Checking a disc
@@ -349,8 +357,6 @@ FR = {
         "Vérification du disque",
     "Comparing it with {volume} on this computer.":
         "Comparaison avec {volume} sur cet ordinateur.",
-    "checked, {time} left":
-        "vérifié, reste {time}",
     "The check was cancelled.":
         "La vérification a été annulée.",
     "The disc could not be checked":
@@ -363,14 +369,6 @@ FR = {
         "Les {files} fichiers sont tous là et identiques.",
     "{matching} of {files} files match.":
         "{matching} fichiers sur {files} correspondent.",
-    "Cannot be read":
-        "Illisibles",
-    "Different on the disc":
-        "Différents sur le disque",
-    "Missing from the disc":
-        "Absents du disque",
-    "Only on the disc":
-        "Seulement sur le disque",
     "A check is running":
         "Une vérification est en cours",
     "Cannot check":
@@ -492,8 +490,6 @@ FR = {
     "left": "restant",
     "buffer": "tampon",
     "buffer low": "tampon bas",
-    "bad place": "zone défectueuse",
-    "bad places": "zones défectueuses",
     "Bad sectors: {count} from sector {first}.":
         "Secteurs défectueux : {count} à partir du secteur {first}.",
     "Verifying": "Vérification",
@@ -607,6 +603,30 @@ FR = {
     "{path}: not a compilation ({error})":
         "{path} : pas une compilation ({error})",
     "cannot read {folder}: {error}": "impossible de lire {folder} : {error}",
+    "problem":
+        "problème",
+    "problems":
+        "problèmes",
+    "only on the disc":
+        "seulement sur le disque",
+    "of {size} checked":
+        "sur {size} vérifiés",
+    "The disc’s list of files":
+        "La liste des fichiers du disque",
+    "{count} sectors from {first}":
+        "{count} secteurs à partir de {first}",
+    "The disc is not readable":
+        "Le disque n’est pas lisible",
+    "1 file cannot be read back. Burn it to another disc.":
+        "1 fichier ne peut pas être relu. Gravez-le sur un autre disque.",
+    "{count} files cannot be read back. Burn them to another disc.":
+        "{count} fichiers ne peuvent pas être relus. Gravez-les sur un autre disque.",
+    "1 file is not as sent. Burn it to another disc.":
+        "1 fichier n’est pas conforme à l’envoi. Gravez-le sur un autre disque.",
+    "{count} files are not as sent. Burn them to another disc.":
+        "{count} fichiers ne sont pas conformes à l’envoi. Gravez-les sur un autre disque.",
+    "The disc does not hold what was sent":
+        "Le disque ne contient pas ce qui a été envoyé",
 }
 
 RU = {
@@ -616,8 +636,6 @@ RU = {
         "отличается",
     "missing":
         "отсутствует",
-    "Problems ({count})":
-        "Проблемы ({count})",
     "Read at {speed} on average.":
         "Средняя скорость чтения: {speed}.",
     # Checking a disc
@@ -645,8 +663,6 @@ RU = {
         "Проверка диска",
     "Comparing it with {volume} on this computer.":
         "Сравнение с {volume} на этом компьютере.",
-    "checked, {time} left":
-        "проверено, осталось {time}",
     "The check was cancelled.":
         "Проверка отменена.",
     "The disc could not be checked":
@@ -659,14 +675,6 @@ RU = {
         "Все файлы на месте и совпадают: {files}.",
     "{matching} of {files} files match.":
         "Совпадают файлы: {matching} из {files}.",
-    "Cannot be read":
-        "Не читаются",
-    "Different on the disc":
-        "Отличаются на диске",
-    "Missing from the disc":
-        "Нет на диске",
-    "Only on the disc":
-        "Только на диске",
     "A check is running":
         "Идёт проверка",
     "Cannot check":
@@ -788,8 +796,6 @@ RU = {
     "left": "осталось",
     "buffer": "буфер",
     "buffer low": "буфер мал",
-    "bad place": "плохой участок",
-    "bad places": "плохие участки",
     "Bad sectors: {count} from sector {first}.":
         "Плохие секторы: {count} начиная с сектора {first}.",
     "Verifying": "Проверка",
@@ -897,6 +903,30 @@ RU = {
     "{path}: not a compilation ({error})":
         "{path}: не подборка ({error})",
     "cannot read {folder}: {error}": "не удаётся прочитать {folder}: {error}",
+    "problem":
+        "проблема",
+    "problems":
+        "проблемы",
+    "only on the disc":
+        "только на диске",
+    "of {size} checked":
+        "из {size} проверено",
+    "The disc’s list of files":
+        "Список файлов на диске",
+    "{count} sectors from {first}":
+        "Секторы: {count} начиная с {first}",
+    "The disc is not readable":
+        "Диск не читается",
+    "1 file cannot be read back. Burn it to another disc.":
+        "1 файл не читается. Запишите его на другой диск.",
+    "{count} files cannot be read back. Burn them to another disc.":
+        "Не читаются файлы: {count}. Запишите их на другой диск.",
+    "1 file is not as sent. Burn it to another disc.":
+        "1 файл отличается от отправленного. Запишите его на другой диск.",
+    "{count} files are not as sent. Burn them to another disc.":
+        "Отличаются от отправленного файлы: {count}. Запишите их на другой диск.",
+    "The disc does not hold what was sent":
+        "На диске не то, что было отправлено",
 }
 
 BG = {
@@ -906,8 +936,6 @@ BG = {
         "различен",
     "missing":
         "липсва",
-    "Problems ({count})":
-        "Проблеми ({count})",
     "Read at {speed} on average.":
         "Средна скорост на четене: {speed}.",
     # Checking a disc
@@ -935,8 +963,6 @@ BG = {
         "Проверка на диска",
     "Comparing it with {volume} on this computer.":
         "Сравнение с {volume} на този компютър.",
-    "checked, {time} left":
-        "проверени, остават {time}",
     "The check was cancelled.":
         "Проверката беше отменена.",
     "The disc could not be checked":
@@ -949,14 +975,6 @@ BG = {
         "Всички файлове са налице и съвпадат: {files}.",
     "{matching} of {files} files match.":
         "Съвпадащи файлове: {matching} от {files}.",
-    "Cannot be read":
-        "Не се четат",
-    "Different on the disc":
-        "Различни на диска",
-    "Missing from the disc":
-        "Липсват на диска",
-    "Only on the disc":
-        "Само на диска",
     "A check is running":
         "Тече проверка",
     "Cannot check":
@@ -1078,8 +1096,6 @@ BG = {
     "left": "остават",
     "buffer": "буфер",
     "buffer low": "нисък буфер",
-    "bad place": "лош участък",
-    "bad places": "лоши участъци",
     "Bad sectors: {count} from sector {first}.":
         "Лоши сектори: {count} от сектор {first}.",
     "Verifying": "Проверка",
@@ -1188,6 +1204,30 @@ BG = {
     "{path}: not a compilation ({error})":
         "{path}: не е компилация ({error})",
     "cannot read {folder}: {error}": "{folder} не може да се прочете: {error}",
+    "problem":
+        "проблем",
+    "problems":
+        "проблема",
+    "only on the disc":
+        "само на диска",
+    "of {size} checked":
+        "от {size} проверени",
+    "The disc’s list of files":
+        "Списъкът с файлове на диска",
+    "{count} sectors from {first}":
+        "{count} сектора от {first}",
+    "The disc is not readable":
+        "Дискът не се чете",
+    "1 file cannot be read back. Burn it to another disc.":
+        "1 файл не може да бъде прочетен. Запишете го на друг диск.",
+    "{count} files cannot be read back. Burn them to another disc.":
+        "{count} файла не могат да бъдат прочетени. Запишете ги на друг диск.",
+    "1 file is not as sent. Burn it to another disc.":
+        "1 файл не е такъв, какъвто беше изпратен. Запишете го на друг диск.",
+    "{count} files are not as sent. Burn them to another disc.":
+        "{count} файла не са такива, каквито бяха изпратени. Запишете ги на друг диск.",
+    "The disc does not hold what was sent":
+        "Дискът не съдържа изпратеното",
 }
 
 CATALOGS = {"de": DE, "fr": FR, "ru": RU, "bg": BG}

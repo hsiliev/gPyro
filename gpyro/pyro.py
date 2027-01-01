@@ -25,7 +25,7 @@ SECTOR = r"(?:\s+sector (\d+)/(\d+))?"
 PROGRESS = {
     "progress": re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%" + SECTOR),
     "verifying": re.compile(r"verifying\s+(\d+)%" + SECTOR),
-    "reading": re.compile(r"reading\s+(\d+)%")}
+    "reading": re.compile(r"reading\s+(\d+)%" + SECTOR)}
 BAD = re.compile(r"bad sectors (\d+) (\d+)")
 # `target/release/pyro` of a libpyro checkout next to this one.
 CHECKOUT = Path(__file__).resolve().parents[2] / "libpyro/target/release/pyro"
@@ -46,7 +46,8 @@ class Parser:
     """Turns what pyro prints during a job into events.
 
     ("message", text), ("progress", percent, buffer, done, total),
-    ("verifying", percent, done, total), where done and total count sectors,
+    ("verifying", percent, done, total), ("reading", percent, done, total),
+    where done and total count sectors,
     ("bad", first sector, count) and ("question", text), where text holds the
     lines that lead up to the question.
     """

@@ -136,7 +136,7 @@ class CheckPage(DrivePage):
             return
         self._differences, self._count = [], None
         self._since = GLib.get_monotonic_time()
-        # pyro says a share of the files alone: their size places it.
+        # The size of the files places what pyro 0.0.4 says.
         single = disc.single_speed(self._found) * 1000 or 1
         self.spiral.burnt = self.graph.burnt = spiral.Burnt(
             capacity=max(self.size // rate.SECTOR, 1),
@@ -159,13 +159,16 @@ class CheckPage(DrivePage):
     def _on_event(self, event):
         kind, *values = event
         if kind == "reading":
-            self._on_reading(values[0])
+            self._on_reading(*values)
         elif kind == "message":
             self._on_message(values[0])
 
-    def _on_reading(self, percent):
+    def _on_reading(self, percent, done, total):
         burnt = self.spiral.burnt
-        burnt.verified = burnt.capacity * percent // 100
+        if total:
+            burnt.capacity, burnt.verified = total, done
+        else:  # pyro 0.0.4 says a whole percentage alone
+            burnt.verified = burnt.capacity * percent // 100
         now = GLib.get_monotonic_time()
         burnt.reading.see(burnt.verified, now / 1e6)
         if burnt.reading.latest is not None:
@@ -174,8 +177,9 @@ class CheckPage(DrivePage):
         self.graph.queue_draw()
         self.percent.set_label(f"{percent}%")
         seconds = (now - self._since) / 1e6
-        self.left.set_label(_("checked, {time} left").format(
-            time=disc.left(seconds, percent, 100)))
+        left = disc.left(seconds, burnt.verified, burnt.capacity)
+        self.left.set_label("" if left == "–" else
+                            _("checked, {time} left").format(time=left))
 
     def _on_message(self, text):
         if match := COUNTED.fullmatch(text):

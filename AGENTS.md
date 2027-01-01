@@ -242,9 +242,10 @@ that differs and on an error: the `N of M files match.` line tells them apart. F
 only on the disc are listed but do not fail it, as a disc of several sessions keeps
 older files. Tried against an image and stand-ins, not yet against a disc.
 
-The check page draws the same graph. `check` says only a percentage of the files'
-bytes, so it is placed by their size: a hundred readings, not a thousand, along the
-data read rather than the disc's sectors.
+The check page draws the same graph, along the data read rather than the disc's
+sectors. From 0.0.5 `check` prints `reading NN%  sector D/T` each thousandth; 0.0.4
+says the percentage alone, placed by the size of the files, which leaves the page
+still for a minute at a time on a Blu-ray.
 
 ## Files already on the disc
 

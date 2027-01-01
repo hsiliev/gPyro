@@ -16,7 +16,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from gpyro import burn, checkpage, dialogs, disc, drivepage, rate  # noqa: E402
+from gpyro import burn, checkpage, dialogs, disc, drivepage, pyro, rate  # noqa: E402
 from gpyro import editor as editor_module  # noqa: E402
 from gpyro import i18n, media, mounts  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
@@ -1590,7 +1590,7 @@ class WindowTest(unittest.TestCase):
 
         def at(seconds, percent):
             clock[0] = seconds * 1_000_000
-            page._on_event(("reading", percent))
+            page._on_event(("reading", percent, None, None))  # pyro 0.0.4
 
         with mock.patch.object(checkpage.GLib, "get_monotonic_time",
                                lambda: clock[0]):
@@ -1603,6 +1603,18 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(page.speed.get_label(), "1.0×")
             self.assertEqual(page.graph.burnt.reading.samples,
                              [(880, page.graph.burnt.reading.latest)])
+        page.cancel.emit("clicked")
+        wait_until(lambda: not page.busy)
+
+    def test_a_check_moves_by_the_sectors_pyro_names(self):
+        self.file("pyro.slow", "")
+        page = self.check_page()
+        page.start.emit("clicked")
+        for event in pyro.Parser().feed("\rreading   0%  sector 7/9000\r"):
+            page._on_event(event)
+        self.assertEqual((page.spiral.burnt.verified, page.graph.burnt.capacity),
+                         (7, 9000))
+        self.assertEqual(page.left.get_label(), "")  # too early to tell
         page.cancel.emit("clicked")
         wait_until(lambda: not page.busy)
 

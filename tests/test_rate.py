@@ -1,6 +1,6 @@
 import unittest
 
-from gpyro import rate
+from gpyro import pyro, rate
 
 # Sectors that pass in a second at 1x of a DVD (1385 kB/s).
 ONE = 1_385_000 / 2048
@@ -30,6 +30,15 @@ class MeterTest(unittest.TestCase):
         for sector, seconds in ((0, 0), (1, rate.GAP)):
             meter.see(sector, seconds)
         self.assertEqual(meter.latest, rate.SECTOR / rate.GAP)
+
+    def test_a_progress_line_read_twice_is_no_stop(self):
+        # The parser gives a line that has not ended, and again once it has.
+        parser, meter = pyro.Parser(), rate.Meter()
+        for second in range(4):
+            line = f"\rwriting 1%  buffer 99%  sector {1000 * second}/9000"
+            for event in parser.feed(line):
+                meter.see(event[3], second)
+        self.assertEqual([x for _, x in meter.samples], [1000 * rate.SECTOR] * 3)
 
     def test_there_is_no_speed_before_two_readings(self):
         for meter in (self.meter(), self.meter((0, 1))):

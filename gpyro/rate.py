@@ -17,7 +17,8 @@ class Meter:
             self._first = self._last = (sector, now)
             return
         before, then = self._last
-        if now - then >= GAP:
+        # The same line can be read twice: only a sector further on counts.
+        if sector > before and now - then >= GAP:
             self.samples.append((sector, self._speed(self._last, sector, now)))
             self._last = (sector, now)
 

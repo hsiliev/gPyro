@@ -4,7 +4,7 @@ CD, DVD and Blu-ray burning application for Linux Mint (GTK 4), the graphical
 front end of [libpyro](https://github.com/hsiliev/libpyro). See `AGENTS.md` for
 how it works inside.
 
-![gPyro editing a data disc, with sample data](docs/screenshot.png)
+![gPyro accepting dropped files, a folder being unticked, and a data CD burning](docs/demo.gif)
 
 Please report problems in the
 [issue tracker](https://github.com/hsiliev/gPyro/issues).
@@ -81,6 +81,7 @@ runs as a separate process, so a crash of the window does not stop a burn.
 
     for t in tests/test_*.py; do PYTHONPATH=. /usr/bin/python3 "$t"; done
     PYTHONPATH=. /usr/bin/python3 tests/shot.py /tmp/ui    # screenshots; needs a display
+    PYTHONPATH=. /usr/bin/python3 tests/gif.py docs/demo.gif   # the README demo; needs a display and ffmpeg
 
 ## License
 

@@ -1181,7 +1181,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual((burnt.written, burnt.verified, burnt.head), (100, 40, 40))
         size = GLib.format_size(3)
         self.assertEqual(self.facts(page)[0],
-                         (GLib.format_size(1), f"of {size} read back"))
+                         (GLib.format_size(1), f"of {size} verified"))
         self.assertEqual(self.facts(page)[2], ("0", "bad places"))
         self.assertEqual(page.status.get_label(), "Verifying")
         # pyro does not lock the tray to read the disc back.

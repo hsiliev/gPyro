@@ -514,7 +514,7 @@ class BurnPage(Gtk.Box):
         self._show_progress(True)
 
     def _figures(self, share, what, time, third):
-        """share of the files is written or read back."""
+        """share of the files is written or verified."""
         figures = ((GLib.format_size(int(self.size * share)),
                     f"of {GLib.format_size(self.size)} {what}"),
                    (time, "left"), third)
@@ -583,7 +583,7 @@ class BurnPage(Gtk.Box):
         burnt = self.spiral.burnt
         burnt.verified, burnt.head = done, burnt.start + done
         share, time = self._reached(done, total)
-        self._figures(share, "read back", time, self._bad_places())
+        self._figures(share, "verified", time, self._bad_places())
 
     def _on_bad(self, first, count):
         self.spiral.burnt.bad.append((first, count))
@@ -607,7 +607,7 @@ class BurnPage(Gtk.Box):
             self.cancel.set_label("Cancel verification")
         if text.startswith("Verifying"):
             self._since = GLib.get_monotonic_time()
-            self._figures(0, "read back", "–", self._bad_places())
+            self._figures(0, "verified", "–", self._bad_places())
             self._headline("Verifying",
                            "Comparing it with what was sent. "
                            "Do not open the tray.")
@@ -667,7 +667,7 @@ class BurnPage(Gtk.Box):
             burnt.written = self._total
             if not self._simulated:
                 burnt.verified = self._total
-            self._figures(1, "written" if self._simulated else "read back",
+            self._figures(1, "written" if self._simulated else "verified",
                           "0 min", self._bad_places())
         else:
             self.facts[1][0].set_label("–")

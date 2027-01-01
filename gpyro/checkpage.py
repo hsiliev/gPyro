@@ -294,7 +294,8 @@ class CheckPage(DrivePage):
             self.status.add_css_class("error")
         self._list()
         self.spiral.burnt.verified = self.spiral.burnt.capacity
-        self.speed.set_label("–")
+        for figure in (self.speed, self.left):
+            figure.set_label("")
         self.graph.queue_draw()
         self.progress.set_visible(not self._differences)
         for widget in (self.results, self.save_list):

@@ -1541,6 +1541,9 @@ class WindowTest(unittest.TestCase):
                              f"{self.path('a.txt')} /a.txt\n")
         self.assertFalse(os.path.exists(self.path("pyro.args")))  # no burn
         self.assertFalse(page.results.get_visible())
+        # Nothing is left to wait for, and no speed is being measured.
+        self.assertEqual((page.speed.get_label(), page.left.get_label()),
+                         ("", ""))
         page.done.emit("clicked")
         self.assertIsInstance(self.window.page, EditorPage)
 

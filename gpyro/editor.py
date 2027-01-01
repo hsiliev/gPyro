@@ -256,15 +256,18 @@ class EditorPage(Gtk.Box):
             dialogs.error(self.window, cannot, str(error))
             return None
 
+    def _on_disc_bytes(self):
+        return sum(map(self._bytes, self.compilation.on_disc()))
+
     def _on_check(self, *_args):
         if files := self._files(_("Cannot check")):
-            self.window.show_check(files, self.compilation.volume)
+            self.window.show_check(files=files, volume=self.compilation.volume,
+                                   size=self._on_disc_bytes())
 
     def _on_burn(self, *_args):
         if (files := self._files(_("Cannot burn"))) is not None:
             self.window.show_burn(files=files, volume=self.compilation.volume,
-                                  size=sum(map(self._bytes,
-                                               self.compilation.on_disc())))
+                                  size=self._on_disc_bytes())
 
     def _add_nodes(self, entries):
         """Show new entries, opened; what was open stays so."""
@@ -362,7 +365,9 @@ class EditorPage(Gtk.Box):
         items = [(self._bytes(node.entry), node.colour) for node in self.top
                  if not node.entry.off]
         self.burn.set_sensitive(self.fit.show_files(items, self._extra))
-        self.check.set_sensitive(bool(items))
+        # The chart of a check needs the size, once it is counted.
+        self.check.set_sensitive(
+            bool(items) and None not in [size for size, _ in items])
         self.hint.set_visible(not self.top.get_n_items())
         self._measure_image([size for size, _ in items])
 

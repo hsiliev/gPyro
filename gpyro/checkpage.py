@@ -7,7 +7,7 @@ import re
 
 from gi.repository import GLib, Gtk
 
-from gpyro import dialogs, disc, pyro, spiral
+from gpyro import dialogs, disc, graph, pyro, rate, spiral
 from gpyro.drivepage import DrivePage
 from gpyro.i18n import _
 
@@ -22,14 +22,17 @@ LISTED = re.compile(f"({'|'.join(kind for kind, _heading in KINDS)}): (.*)")
 
 
 class CheckPage(DrivePage):
-    def __init__(self, window, program, files, volume):
+    def __init__(self, window, program, files, volume, size):
         super().__init__(window, program)
-        self.files, self.volume = files, volume
+        self.files, self.volume, self.size = files, volume, size
         self._differences = []  # (kind, path)
         self._count = None  # (files that match, files)
         self._since = 0
         self.progress = self._progress()
         self.body.append(self.progress)
+        self.graph = graph.Graph()
+        self.graph.set_visible(False)
+        self.body.append(self.graph)
         self.results = self._results()
         self.body.append(self.results)
         self.append(self._bottom())
@@ -44,6 +47,8 @@ class CheckPage(DrivePage):
         self.percent = Gtk.Label()
         self.percent.add_css_class("title-4")
         box.append(self.percent)
+        self.speed = Gtk.Label()
+        box.append(self.speed)
         self.left = Gtk.Label()
         self.left.add_css_class("dim-label")
         box.append(self.left)
@@ -74,7 +79,8 @@ class CheckPage(DrivePage):
         return line
 
     def fresh(self):
-        return CheckPage(self.window, self.program, self.files, self.volume)
+        return CheckPage(self.window, self.program, self.files, self.volume,
+                         self.size)
 
     def _what(self):
         return _("{volume}. The disc is only read.").format(volume=self.volume)
@@ -112,6 +118,7 @@ class CheckPage(DrivePage):
     def _show_progress(self, shown):
         """The disc in place of the drive, or the drive again."""
         self.progress.set_visible(shown)
+        self.graph.set_visible(shown)
         self.options.set_visible(not shown)
         self.start.set_visible(not shown)
         self.cancel.set_visible(shown and self.busy)
@@ -129,7 +136,12 @@ class CheckPage(DrivePage):
             return
         self._differences, self._count = [], None
         self._since = GLib.get_monotonic_time()
-        self.spiral.burnt = spiral.Burnt(capacity=100)
+        # pyro says a share of the files alone: their size places it.
+        single = disc.single_speed(self._found) * 1000 or 1
+        self.spiral.burnt = self.graph.burnt = spiral.Burnt(
+            capacity=max(self.size // rate.SECTOR, 1),
+            reading=rate.Meter(single))
+        self.speed.set_label("–")
         self.percent.set_label("0%")
         self.left.set_label("")
         self._show_progress(True)
@@ -152,10 +164,16 @@ class CheckPage(DrivePage):
             self._on_message(values[0])
 
     def _on_reading(self, percent):
-        self.spiral.burnt.verified = percent
+        burnt = self.spiral.burnt
+        burnt.verified = burnt.capacity * percent // 100
+        now = GLib.get_monotonic_time()
+        burnt.reading.see(burnt.verified, now / 1e6)
+        if burnt.reading.latest is not None:
+            self.speed.set_label(f"{burnt.reading.latest:.1f}×")
         self.spiral.queue_draw()
+        self.graph.queue_draw()
         self.percent.set_label(f"{percent}%")
-        seconds = (GLib.get_monotonic_time() - self._since) / 1e6
+        seconds = (now - self._since) / 1e6
         self.left.set_label(_("checked, {time} left").format(
             time=disc.left(seconds, percent, 100)))
 
@@ -191,14 +209,24 @@ class CheckPage(DrivePage):
                   if matching == files
                   else _("{matching} of {files} files match."))
         self._headline(headline.format(volume=self.volume),
-                       detail.format(matching=matching, files=files))
+                       detail.format(matching=matching, files=files)
+                       + self._average())
         if differs:
             self.status.add_css_class("error")
         self._list()
-        self.spiral.burnt.verified = 100
+        self.spiral.burnt.verified = self.spiral.burnt.capacity
+        self.speed.set_label("–")
+        self.graph.queue_draw()
         self.progress.set_visible(not self._differences)
         for widget in (self.results, self.save_list):
             widget.set_visible(bool(self._differences))
+
+    def _average(self):
+        """The speed over the whole check, to go after what else is said."""
+        read = self.spiral.burnt.reading.average
+        if read is None:
+            return ""
+        return " " + _("Read at {speed} on average.").format(speed=f"{read:.1f}×")
 
     def _list(self):
         """What differs, by kind."""

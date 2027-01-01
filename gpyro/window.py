@@ -177,8 +177,8 @@ class MainWindow(Gtk.ApplicationWindow):
     def show_burn(self, **source):
         self._push(BurnPage(self, self.program, **source))
 
-    def show_check(self, files, volume):
-        self._push(CheckPage(self, self.program, files, volume))
+    def show_check(self, **source):
+        self._push(CheckPage(self, self.program, **source))
 
     def set_busy(self, busy):
         """While burning there is no leaving the page."""

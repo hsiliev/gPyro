@@ -242,6 +242,10 @@ that differs and on an error: the `N of M files match.` line tells them apart. F
 only on the disc are listed but do not fail it, as a disc of several sessions keeps
 older files. Tried against an image and stand-ins, not yet against a disc.
 
+The check page draws the same graph. `check` says only a percentage of the files'
+bytes, so it is placed by their size: a hundred readings, not a thousand, along the
+data read rather than the disc's sectors.
+
 ## Files already on the disc
 
 For files (not an image) on an appendable disc written in sessions (`disc.holds_files`),

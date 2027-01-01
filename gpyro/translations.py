@@ -7,6 +7,8 @@ speed "x" are kept as they are.
 """
 
 DE = {
+    "Read at {speed} on average.":
+        "Im Mittel mit {speed} gelesen.",
     # Checking a disc
     "Check a disc…":
         "Disc prüfen…",
@@ -304,6 +306,8 @@ DE = {
 }
 
 FR = {
+    "Read at {speed} on average.":
+        "Lu à {speed} en moyenne.",
     # Checking a disc
     "Check a disc…":
         "Vérifier un disque…",
@@ -590,6 +594,8 @@ FR = {
 }
 
 RU = {
+    "Read at {speed} on average.":
+        "Средняя скорость чтения: {speed}.",
     # Checking a disc
     "Check a disc…":
         "Проверить диск…",
@@ -870,6 +876,8 @@ RU = {
 }
 
 BG = {
+    "Read at {speed} on average.":
+        "Средна скорост на четене: {speed}.",
     # Checking a disc
     "Check a disc…":
         "Проверка на диск…",

@@ -16,7 +16,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from gpyro import burn, dialogs, disc, drivepage  # noqa: E402
+from gpyro import burn, checkpage, dialogs, disc, drivepage, rate  # noqa: E402
 from gpyro import editor as editor_module  # noqa: E402
 from gpyro import i18n, media, mounts  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
@@ -1506,7 +1506,8 @@ class WindowTest(unittest.TestCase):
     def check_page(self, disc="DVD+R, complete, 0 MiB free"):
         self.file("pyro.disc", disc + "\n")
         editor = self.editor()
-        editor.add_paths([self.file("a.txt")])
+        editor.add_paths([self.file("a.txt", "x" * 4_096_000)])
+        wait_until(editor.check.get_sensitive)
         editor.check.emit("clicked")
         page = self.window.page
         wait_until(lambda: disc.split(",")[0] in page.disc.get_label())
@@ -1528,7 +1529,7 @@ class WindowTest(unittest.TestCase):
         editor = self.editor()
         self.assertFalse(editor.check.get_sensitive())
         editor.add_paths([self.big("huge", 200 * 10**9)])  # too big to burn
-        self.assertTrue(editor.check.get_sensitive())
+        wait_until(editor.check.get_sensitive)  # once it is counted
 
     def test_a_disc_that_matches_is_said(self):
         page = self.checked()
@@ -1573,7 +1574,7 @@ class WindowTest(unittest.TestCase):
         page = self.check_page()
         page.start.emit("clicked")
         wait_until(lambda: page.percent.get_label() == "40%")
-        self.assertEqual(page.spiral.burnt.verified, 40)
+        self.assertEqual(page.spiral.burnt.verified, 800)  # of 2000 sectors
         self.assertTrue(self.window.emit("close-request"))
         self.assertEqual(self.errors[-1][0], "A check is running")
         page.cancel.emit("clicked")
@@ -1581,6 +1582,38 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(page.status.get_label(), "The check was cancelled.")
         self.window.back.emit("clicked")
         self.assertTrue(page.options.get_visible())
+
+    def test_checking_draws_the_same_speed_chart_as_burning(self):
+        page = self.check_page()
+        clock = [0]
+        self.file("pyro.slow", "")
+
+        def at(seconds, percent):
+            clock[0] = seconds * 1_000_000
+            page._on_event(("reading", percent))
+
+        with mock.patch.object(checkpage.GLib, "get_monotonic_time",
+                               lambda: clock[0]):
+            page.start.emit("clicked")
+            self.assertTrue(page.graph.get_visible())
+            self.assertIs(page.graph.burnt, page.spiral.burnt)
+            self.assertEqual(page.speed.get_label(), "–")
+            at(1, 10)
+            at(2, 44)  # 680 sectors of 2048 bytes in a second, 1x DVD is 676
+            self.assertEqual(page.speed.get_label(), "1.0×")
+            self.assertEqual(page.graph.burnt.reading.samples,
+                             [(880, page.graph.burnt.reading.latest)])
+        page.cancel.emit("clicked")
+        wait_until(lambda: not page.busy)
+
+    def test_the_chart_stays_after_the_check_with_the_average(self):
+        page = self.checked(differences="differs: a.txt\n")
+        self.assertTrue(page.graph.get_visible())
+        self.assertTrue(page.results.get_visible())
+        page.spiral.burnt.reading = meter = rate.Meter(676 * 2048)
+        meter.see(0, 0)
+        meter.see(1352, 2)
+        self.assertEqual(page._average(), " Read at 1.0× on average.")
 
     def test_a_blank_disc_or_an_old_pyro_is_not_checked(self):
         page = self.check_page("CD-R, blank, 700 MiB free")

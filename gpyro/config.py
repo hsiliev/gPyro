@@ -1,6 +1,6 @@
 """The saved settings, a small JSON file under the user's config directory.
 
-Only the chosen language so far. No GTK, so it can be read before the display
+The chosen language, and the files used last (`recent`). No GTK, so it can be read before the display
 is up. The language is a code ("de", …), or "auto" to follow the system.
 """
 

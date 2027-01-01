@@ -1,5 +1,6 @@
 import os
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -14,7 +15,15 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 from gpyro import APP_ID, config, i18n
 from gpyro.app import Application
 from gpyro.compilation import Compilation
-from gpyro.preferences import Preferences
+
+
+def wait_until(condition, seconds=10):
+    end = time.monotonic() + seconds
+    while not condition():
+        if time.monotonic() > end:
+            raise AssertionError("timed out")
+        GLib.MainContext.default().iteration(False)
+        time.sleep(0.002)
 
 
 def own_instance():
@@ -113,26 +122,25 @@ class ApplicationTest(unittest.TestCase):
         self.assertIn("gPyro", shown)
         self.assertEqual(selected, [])
 
-    def test_a_language_chosen_in_preferences_shows_at_once_and_stays(self):
+    def test_a_language_chosen_in_the_menu_shows_at_once_and_stays(self):
         seen = []
         app = own_instance()
 
         def check(app):
             window = app.get_windows()[0]
             window.page.volume.set_text("HOLIDAY")
-            preferences = Preferences(window, app._relocalize)
-            preferences.language.set_selected(2)  # Deutsch
-            seen.extend((preferences.get_title(), window.page.burn.get_label(),
+            app.activate_action("language", GLib.Variant("s", "de"))
+            wait_until(lambda: window.page.burn.get_label() != "Burn…")
+            seen.extend((window.page.burn.get_label(),
                          window.back.get_tooltip_text(),
                          window.page.compilation.volume, window.page.dirty,
                          config.language()))
-            preferences.destroy()
             window.page.dirty = False
             app.quit()
 
         app.connect_after("activate", check)
         app.run([])
-        self.assertEqual(seen, ["Einstellungen", "Brennen…", "Zurück",
+        self.assertEqual(seen, ["Brennen…", "Zurück",
                                 "HOLIDAY", True, "de"])
 
     def test_the_window_icon_has_a_size_to_be_drawn_at(self):

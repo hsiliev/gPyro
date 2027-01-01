@@ -1,8 +1,8 @@
 import os
 
-from gi.repository import Gio, Gtk
+from gi.repository import Gio, GLib, Gtk
 
-from gpyro import dialogs, pyro
+from gpyro import dialogs, menu, pyro, recent
 from gpyro.burn import BurnPage
 from gpyro.checkpage import CheckPage
 from gpyro.i18n import _
@@ -35,6 +35,12 @@ class MainWindow(Gtk.ApplicationWindow):
             action.connect("activate", lambda *_, f=callback: f())
             self.add_action(action)
 
+        recent_file = Gio.SimpleAction.new("open-recent",
+                                           GLib.VariantType("s"))
+        recent_file.connect("activate",
+                            lambda _action, path: self.open_file(path.get_string()))
+        self.add_action(recent_file)
+
         delete = Gio.SimpleAction.new("delete", None)
         delete.connect("activate", lambda *_: self.page.delete_selected())
         delete.set_enabled(False)
@@ -58,7 +64,7 @@ class MainWindow(Gtk.ApplicationWindow):
             icon_name="user-trash-symbolic", action_name="win.delete")
         header.pack_start(self.delete_button)
         self.menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
-                                          menu_model=self._build_menu())
+                                          popover=menu.Menu())
         header.pack_end(self.menu_button)
         self.save_button = Gtk.Button(icon_name="document-save-symbolic",
                                       action_name="win.save")
@@ -76,23 +82,6 @@ class MainWindow(Gtk.ApplicationWindow):
         self.back.set_visible(False)
         self.connect("close-request", self._on_close_request)
 
-    def _build_menu(self):
-        """The hamburger menu, in the current language; a line between sections."""
-        files = Gio.Menu()
-        files.append(_("New"), "win.new")
-        files.append(_("Open…"), "win.open")
-        menu = Gio.Menu()
-        menu.append_section(None, files)
-        settings = Gio.Menu()
-        settings.append(_("Preferences…"), "app.preferences")
-        menu.append_section(None, settings)
-        for label, action in ((_("About gPyro"), "app.about"),
-                              (_("Quit"), "app.quit")):
-            section = Gio.Menu()
-            section.append(label, action)
-            menu.append_section(None, section)
-        return menu
-
     def _retranslate_header(self):
         self.back.set_tooltip_text(_("Back"))
         for button, tooltip in zip(self.add_buttons,
@@ -104,7 +93,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def relocalize(self):
         """Show the current language. Pages are made anew, but one that works
         on a disc, or shows how that ended, is left as it is."""
-        self.menu_button.set_menu_model(self._build_menu())
+        self.menu_button.set_popover(menu.Menu())
         self._retranslate_header()
         root = self.pages[0]
         editor = EditorPage(self, root.compilation, root.path)
@@ -147,6 +136,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if is_image(path):
             self._to_compilation()
             self.show_burn(image=path)
+            if os.path.isfile(path):
+                recent.opened(path, [os.path.getsize(path)])
         else:
             self.open_compilation(path)
 
@@ -171,8 +162,11 @@ class MainWindow(Gtk.ApplicationWindow):
         except CompilationError as error:
             dialogs.error(self, "Cannot load the compilation", str(error))
             return
-        self._unless_unsaved(
-            lambda: self._replace(EditorPage(self, compilation, path)))
+        def take():
+            recent.opened(path)
+            self._replace(EditorPage(self, compilation, path))
+
+        self._unless_unsaved(take)
 
     def show_burn(self, **source):
         self._push(BurnPage(self, self.program, **source))
@@ -183,7 +177,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def set_busy(self, busy):
         """While burning there is no leaving the page."""
         self.back.set_sensitive(not busy)
-        for name in ("new", "open"):
+        for name in ("new", "open", "open-recent"):
             self.lookup_action(name).set_enabled(not busy)
 
     def go_back(self):

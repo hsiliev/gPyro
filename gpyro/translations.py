@@ -83,7 +83,6 @@ DE = {
     "Add folders": "Ordner hinzufügen",
     "New": "Neu",
     "Open…": "Öffnen…",
-    "Preferences…": "Einstellungen…",
     "About gPyro": "Über gPyro",
     "Quit": "Beenden",
     "Back": "Zurück",
@@ -99,10 +98,8 @@ DE = {
     "Wait for it to finish, or cancel it first.":
         "Warten Sie, bis er fertig ist, oder brechen Sie ihn zuerst ab.",
     # Preferences
-    "Preferences": "Einstellungen",
     "Language": "Sprache",
     "Automatic (system language)": "Automatisch (Systemsprache)",
-    "The language changes right away.": "Die Sprache wechselt sofort.",
     "Close": "Schließen",
     "Cancel": "Abbrechen",
     # Editor
@@ -321,6 +318,12 @@ DE = {
         "{count} Dateien sind nicht wie gesendet. Brennen Sie sie auf eine andere Disc.",
     "The disc does not hold what was sent":
         "Die Disc enthält nicht, was gesendet wurde",
+    "Recent":
+        "Zuletzt verwendet",
+    "on a {disc}":
+        "auf einer {disc}",
+    "too big for any disc":
+        "zu groß für jede Disc",
 }
 
 FR = {
@@ -399,7 +402,6 @@ FR = {
     "Add folders": "Ajouter des dossiers",
     "New": "Nouveau",
     "Open…": "Ouvrir…",
-    "Preferences…": "Préférences…",
     "About gPyro": "À propos de gPyro",
     "Quit": "Quitter",
     "Back": "Retour",
@@ -414,10 +416,8 @@ FR = {
     "A burn is running": "Une gravure est en cours",
     "Wait for it to finish, or cancel it first.":
         "Attendez la fin, ou annulez-la d’abord.",
-    "Preferences": "Préférences",
     "Language": "Langue",
     "Automatic (system language)": "Automatique (langue du système)",
-    "The language changes right away.": "La langue change immédiatement.",
     "Close": "Fermer",
     "Cancel": "Annuler",
     "Disc name": "Nom du disque",
@@ -627,6 +627,12 @@ FR = {
         "{count} fichiers ne sont pas conformes à l’envoi. Gravez-les sur un autre disque.",
     "The disc does not hold what was sent":
         "Le disque ne contient pas ce qui a été envoyé",
+    "Recent":
+        "Récents",
+    "on a {disc}":
+        "sur un {disc}",
+    "too big for any disc":
+        "trop grand pour tout disque",
 }
 
 RU = {
@@ -705,7 +711,6 @@ RU = {
     "Add folders": "Добавить папки",
     "New": "Создать",
     "Open…": "Открыть…",
-    "Preferences…": "Параметры…",
     "About gPyro": "О программе gPyro",
     "Quit": "Выход",
     "Back": "Назад",
@@ -720,10 +725,8 @@ RU = {
     "A burn is running": "Идёт запись",
     "Wait for it to finish, or cancel it first.":
         "Дождитесь её завершения или сначала отмените её.",
-    "Preferences": "Параметры",
     "Language": "Язык",
     "Automatic (system language)": "Автоматически (язык системы)",
-    "The language changes right away.": "Язык меняется сразу.",
     "Close": "Закрыть",
     "Cancel": "Отмена",
     "Disc name": "Имя диска",
@@ -927,6 +930,12 @@ RU = {
         "Отличаются от отправленного файлы: {count}. Запишите их на другой диск.",
     "The disc does not hold what was sent":
         "На диске не то, что было отправлено",
+    "Recent":
+        "Недавние",
+    "on a {disc}":
+        "на {disc}",
+    "too big for any disc":
+        "не помещается ни на один диск",
 }
 
 BG = {
@@ -1005,7 +1014,6 @@ BG = {
     "Add folders": "Добавяне на папки",
     "New": "Нов",
     "Open…": "Отваряне…",
-    "Preferences…": "Настройки…",
     "About gPyro": "Относно gPyro",
     "Quit": "Изход",
     "Back": "Назад",
@@ -1020,10 +1028,8 @@ BG = {
     "A burn is running": "Тече запис",
     "Wait for it to finish, or cancel it first.":
         "Изчакайте да завърши или първо го отменете.",
-    "Preferences": "Настройки",
     "Language": "Език",
     "Automatic (system language)": "Автоматично (език на системата)",
-    "The language changes right away.": "Езикът се сменя веднага.",
     "Close": "Затваряне",
     "Cancel": "Отказ",
     "Disc name": "Име на диска",
@@ -1228,6 +1234,12 @@ BG = {
         "{count} файла не са такива, каквито бяха изпратени. Запишете ги на друг диск.",
     "The disc does not hold what was sent":
         "Дискът не съдържа изпратеното",
+    "Recent":
+        "Скорошни",
+    "on a {disc}":
+        "на {disc}",
+    "too big for any disc":
+        "не се побира на нито един диск",
 }
 
 CATALOGS = {"de": DE, "fr": FR, "ru": RU, "bg": BG}

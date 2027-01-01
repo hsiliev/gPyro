@@ -68,3 +68,29 @@ class Gauge(Gtk.Widget):
                 _colour("white"),
                 _rect(step * width / len(disc.LADDER) - 1, 2, height))
         snapshot.pop()
+
+
+STRIP = 5  # the height of the bar in the menu
+
+
+class Strip(Gtk.Widget):
+    """How full one disc is, a colour for each item."""
+
+    def __init__(self, parts):
+        """parts: [(share of the disc, colour number)]."""
+        super().__init__(height_request=STRIP, hexpand=True, margin_top=2)
+        self.parts = parts
+
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        clip = Gsk.RoundedRect()
+        clip.init_from_rect(_rect(0, width, height), height / 2)
+        snapshot.push_rounded_clip(clip)
+        snapshot.append_color(_colour("rgba(128,128,128,0.25)"),
+                              _rect(0, width, height))
+        used = 0
+        for share, number in self.parts:
+            snapshot.append_color(_colour(COLOURS[number % len(COLOURS)]),
+                                  _rect(used * width, share * width, height))
+            used += share
+        snapshot.pop()

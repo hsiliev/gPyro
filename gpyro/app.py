@@ -7,8 +7,8 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from gpyro import APP_ID, __version__, config, gauge, i18n, spiral  # noqa: E402
-from gpyro.preferences import Preferences  # noqa: E402
+from gpyro import (APP_ID, __version__, config, dialogs, gauge, i18n,  # noqa: E402
+                   spiral)
 from gpyro.window import MainWindow  # noqa: E402
 
 
@@ -34,8 +34,15 @@ checkbutton.on-disc check:indeterminate {
 .dialog-body checkbutton label {
     margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
 .dialog-title { font-weight: bold; font-size: 1.25em; }
-popover.menu separator {
+popover.menu separator, popover.app-menu separator {
     background-color: alpha(currentColor, 0.2); min-height: 1px; }
+popover.app-menu button.flat {
+    margin: 0; padding: 5px 10px; min-height: 20px; font-weight: normal; }
+popover.app-menu button.tile {
+    margin: 0; padding: 6px; border: 1px solid alpha(currentColor, 0.2);
+    border-radius: 6px; background: alpha(currentColor, 0.04);
+    font-weight: normal; }
+popover.app-menu button.tile:hover { background: alpha(currentColor, 0.1); }
 """
 
 
@@ -62,7 +69,6 @@ class Application(Gtk.Application):
         Gtk.Window.set_default_icon_name(APP_ID)
         for name, callback, accel in (
             ("about", self._on_about, None),
-            ("preferences", self._on_preferences, "<Primary>comma"),
             ("quit", self._on_quit, "<Primary>q"),
         ):
             action = Gio.SimpleAction.new(name, None)
@@ -70,6 +76,12 @@ class Application(Gtk.Application):
             self.add_action(action)
             if accel:
                 self.set_accels_for_action(f"app.{name}", [accel])
+
+        language = Gio.SimpleAction.new_stateful(
+            "language", GLib.VariantType("s"),
+            GLib.Variant("s", config.language()))
+        language.connect("activate", self._on_language)
+        self.add_action(language)
 
         self.set_accels_for_action("win.new", ["<Primary>n"])
         self.set_accels_for_action("win.open", ["<Primary>o"])
@@ -87,8 +99,16 @@ class Application(Gtk.Application):
         if path:
             window.open_from_desktop(path)
 
-    def _on_preferences(self, *_):
-        Preferences(self.props.active_window, self._relocalize).present()
+    def _on_language(self, action, chosen):
+        action.set_state(chosen)
+        preference = chosen.get_string()
+        i18n.set_language(i18n.resolve(preference))
+        # Once the menu that was clicked is done with: it is made anew.
+        GLib.idle_add(self._relocalize)
+        try:
+            config.set_language(preference)
+        except OSError as error:
+            dialogs.error(self.props.active_window, _("Cannot save"), str(error))
 
     def _relocalize(self):
         """After a language change, make each window show the new language."""

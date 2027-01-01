@@ -119,6 +119,10 @@ class WindowTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
+        # What is remembered goes here, not among the user's settings.
+        home = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": folder.name})
+        home.start()
+        self.addCleanup(home.stop)
         fake = self.path("pyro")
         with open(fake, "w") as file:
             file.write(FAKE)
@@ -579,16 +583,82 @@ class WindowTest(unittest.TestCase):
         Compilation("SAVED").save(path)
         return path
 
-    def test_the_menu_keeps_about_and_quit_apart(self):
-        menu = self.window.menu_button.get_menu_model()
-        sections = []
-        for i in range(menu.get_n_items()):
-            part = menu.get_item_link(i, Gio.MENU_LINK_SECTION)
-            sections.append([part.get_item_attribute_value(j, "label").get_string()
-                             for j in range(part.get_n_items())])
-        self.assertEqual(sections,
-                         [["New", "Open…"], ["Preferences…"],
-                          ["About gPyro"], ["Quit"]])
+    def menu(self):
+        """The menu as it opens."""
+        popover = self.window.menu_button.get_popover()
+        popover.fill()
+        return popover
+
+    def recents(self):
+        """(name, size, disc) of each file the menu offers."""
+        return [tuple(label.get_label() for label in row.labels)
+                for row in self.menu().recents]
+
+    def test_the_menu_starts_and_opens_and_leads_to_the_rest(self):
+        menu = self.menu()
+        self.assertEqual(
+            [(button.label, button.get_action_name()) for button in menu.entries],
+            [("New", "win.new"), ("Open…", "win.open"), ("Language", None),
+             ("About gPyro", "app.about"), ("Quit", "app.quit")])
+        self.assertEqual(self.recents(), [])
+        self.assertFalse(menu.recent_part.get_visible())
+
+    def test_language_opens_in_the_menu_and_back(self):
+        menu = self.menu()
+        self.assertEqual(menu.stack.get_visible_child_name(), "main")
+        menu.entries[2].emit("clicked")
+        self.assertEqual(menu.stack.get_visible_child_name(), "language")
+        self.assertEqual(
+            [choice.get_label() for choice in menu.languages],
+            ["Automatic (system language)", "English", "Deutsch", "Français",
+             "Русский", "Български"])
+        menu.back.emit("clicked")
+        self.assertEqual(menu.stack.get_visible_child_name(), "main")
+
+    def test_a_saved_compilation_is_offered_with_its_size_and_disc(self):
+        editor = self.editor()
+        editor.add_paths([self.big("one", 500_000_000),
+                          self.big("two", 100_000_000)])
+        wait_until(editor.burn.get_sensitive)
+        self.save_as(editor, "Holiday.gpyro")
+        self.assertEqual(
+            self.recents(),
+            [("Holiday", GLib.format_size(600_000_000), "on a CD")])
+        # What is counted after a change counts once it is saved.
+        editor.add_paths([self.big("three", 300_000_000)])
+        wait_until(editor.burn.get_sensitive)
+        self.assertEqual(self.recents()[0][1], GLib.format_size(600_000_000))
+        self.save_as(editor, "Holiday.gpyro")
+        self.assertEqual(self.recents()[0][1], GLib.format_size(900_000_000))
+        self.assertEqual(self.recents()[0][2], "on a DVD")
+
+    def test_a_recent_file_is_opened_from_the_menu(self):
+        saved = self.saved("c.gpyro")
+        image = self.file("rescue.iso", "abc")
+        self.open_from_menu(saved)
+        self.open_from_menu(image)
+        self.assertEqual([row[0] for row in self.recents()], ["rescue.iso", "c"])
+        row = self.menu().recents[1]
+        self.assertEqual(row.get_action_name(), "win.open-recent")
+        self.window.activate_action("win.open-recent",
+                                    row.get_action_target_value())
+        self.assertIsInstance(self.window.page, EditorPage)
+        self.assertEqual(self.window.page.path, saved)
+        self.assertEqual([row[0] for row in self.recents()], ["c", "rescue.iso"])
+
+    def test_a_compilation_not_taken_is_not_remembered(self):
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt")])
+        self.yes = False  # keep the changes
+        self.open_from_menu(self.saved("c.gpyro"))
+        self.assertEqual(self.recents(), [])
+
+    def test_nothing_is_opened_from_the_menu_during_a_burn(self):
+        self.open_from_menu(self.saved("c.gpyro"))
+        self.window.set_busy(True)
+        self.assertFalse(self.window.lookup_action("open-recent").get_enabled())
+        self.window.set_busy(False)
+        self.assertTrue(self.window.lookup_action("open-recent").get_enabled())
 
     def test_another_language_keeps_the_burn_page_and_the_compilation(self):
         self.addCleanup(i18n.set_language, "en")

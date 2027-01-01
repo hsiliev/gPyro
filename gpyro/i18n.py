@@ -4,14 +4,14 @@
 there is no translation. The catalogues live in `translations.py`, keyed by the
 English source, so a wrapped string is its own fallback. The language is one
 code at a time, held here; `app` sets it at startup from the saved preference
-and `preferences` changes it while the program runs.
+and the menu changes it while the program runs.
 """
 
 import os
 
 from gpyro.translations import CATALOGS
 
-# Code and native name, in the order the preferences offer them. English needs
+# Code and native name, in the order the menu offers them. English needs
 # no catalogue, so it is not in CATALOGS.
 LANGUAGES = (("en", "English"), ("de", "Deutsch"), ("fr", "Français"),
              ("ru", "Русский"), ("bg", "Български"))

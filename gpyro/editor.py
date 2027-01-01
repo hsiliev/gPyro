@@ -5,7 +5,7 @@ import threading
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from gpyro import dialogs, disc, fit, grid, hint, pyro, tree
+from gpyro import dialogs, disc, fit, grid, hint, pyro, recent, tree
 from gpyro.compilation import (SUFFIX, Compilation, CompilationError, below,
                                outermost, size_of)
 from gpyro.i18n import _
@@ -171,6 +171,8 @@ class EditorPage(Gtk.Box):
             dialogs.error(self.window, _("Cannot save"), str(error))
             return
         self.path, self.dirty = path, False
+        recent.opened(path)
+        self._remember([size for size, _ in self._items()])
 
     def _on_volume(self, entry):
         self.compilation.volume, self.dirty = entry.get_text(), True
@@ -361,15 +363,26 @@ class EditorPage(Gtk.Box):
             else:
                 node.state = tree.state(node)
 
+    def _items(self):
+        """[(bytes or None while counted, colour)] of what goes on the disc."""
+        return [(self._bytes(node.entry), node.colour) for node in self.top
+                if not node.entry.off]
+
+    def _remember(self, sizes):
+        """Note for the menu what the saved compilation takes of a disc."""
+        if self.path and not self.dirty and None not in sizes:
+            recent.measured(self.path, sizes)
+
     def _show_total(self):
-        items = [(self._bytes(node.entry), node.colour) for node in self.top
-                 if not node.entry.off]
+        items = self._items()
         self.burn.set_sensitive(self.fit.show_files(items, self._extra))
         # The chart of a check needs the size, once it is counted.
         self.check.set_sensitive(
             bool(items) and None not in [size for size, _ in items])
         self.hint.set_visible(not self.top.get_n_items())
-        self._measure_image([size for size, _ in items])
+        sizes = [size for size, _ in items]
+        self._remember(sizes)
+        self._measure_image(sizes)
 
     def _measure_image(self, sizes):
         """Ask pyro what the file system adds, once the files are counted."""

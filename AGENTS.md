@@ -235,17 +235,18 @@ pass and is said when the burn succeeds; a test write has none.
 
 ## Checking a disc
 
-"Check a disc…" compares the disc with what "Burn" would send: `pyro check --map`,
-which needs `pyro` 0.0.4 (`checkpage.NEEDED`; burning still needs only 0.0.3). Its
+"Check a disc…" compares the disc with what "Burn" would send: `pyro check --each
+--map`, which needs `pyro` 0.0.4 (`checkpage.NEEDED`; burning still needs only 0.0.3). `--each` prints
+`file: PATH` as each file is taken up, and each difference as it is found. The first build released as
+0.0.4 has no `--each`: the tag was moved, and that build fails the check. Its
 results are on stdout and the rest on stderr, read merged. It exits 1 both for a disc
 that differs and on an error: the `N of M files match.` line tells them apart. Files
 only on the disc are listed but do not fail it, as a disc of several sessions keeps
 older files. Tried against an image and stand-ins, not yet against a disc.
 
 The check page draws the same graph, along the data read rather than the disc's
-sectors. From 0.0.5 `check` prints `reading NN%  sector D/T` each thousandth; 0.0.4
-says the percentage alone, placed by the size of the files, which leaves the page
-still for a minute at a time on a Blu-ray.
+sectors, from `reading NN%  sector D/T`. The laser on its disc is at the same share.
+Below are the file being read and the problems so far.
 
 ## Files already on the disc
 

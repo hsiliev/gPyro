@@ -7,6 +7,16 @@ speed "x" are kept as they are.
 """
 
 DE = {
+    "cannot be read":
+        "nicht lesbar",
+    "different":
+        "anders",
+    "missing":
+        "fehlt",
+    "Problems ({count})":
+        "Probleme ({count})",
+    "No problems so far":
+        "Bisher keine Probleme",
     "Read at {speed} on average.":
         "Im Mittel mit {speed} gelesen.",
     # Checking a disc
@@ -306,6 +316,16 @@ DE = {
 }
 
 FR = {
+    "cannot be read":
+        "illisible",
+    "different":
+        "différent",
+    "missing":
+        "absent",
+    "Problems ({count})":
+        "Problèmes ({count})",
+    "No problems so far":
+        "Aucun problème pour l’instant",
     "Read at {speed} on average.":
         "Lu à {speed} en moyenne.",
     # Checking a disc
@@ -594,6 +614,16 @@ FR = {
 }
 
 RU = {
+    "cannot be read":
+        "не читается",
+    "different":
+        "отличается",
+    "missing":
+        "отсутствует",
+    "Problems ({count})":
+        "Проблемы ({count})",
+    "No problems so far":
+        "Пока без проблем",
     "Read at {speed} on average.":
         "Средняя скорость чтения: {speed}.",
     # Checking a disc
@@ -876,6 +906,16 @@ RU = {
 }
 
 BG = {
+    "cannot be read":
+        "не се чете",
+    "different":
+        "различен",
+    "missing":
+        "липсва",
+    "Problems ({count})":
+        "Проблеми ({count})",
+    "No problems so far":
+        "Засега без проблеми",
     "Read at {speed} on average.":
         "Средна скорост на четене: {speed}.",
     # Checking a disc

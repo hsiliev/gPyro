@@ -34,9 +34,9 @@ case "$*" in
 iso*) echo "$*" > "$0.iso"; cat "$0.sectors" 2>/dev/null || exit 2;;
 *" check "*) echo "$*" > "$0.checked"
    [ -e "$0.slow" ] && { trap 'printf "\npyro: cancelled.\n"; exit 1' INT
-      printf '\rreading  40%%'; while [ -e "$0" ]; do sleep 0.05; done; }
+      printf '\rreading  40%%  sector 800/2000'; while [ -e "$0" ]; do sleep 0.05; done; }
    [ -e "$0.stuck" ] && { printf 'pyro: the drive gave up\n' >&2; exit 1; }
-   printf '\rreading 100%%\n' >&2
+   printf '\rreading 100%%  sector 2000/2000\n' >&2
    [ -e "$0.differences" ] || { printf '3 of 3 files match.\nThe disc holds what was given.\n' >&2; exit 0; }
    printf '2 of 3 files match.\n' >&2; cat "$0.differences"; exit 1;;
 *" blank"|*" blank --full") echo "$*" > "$0.blank"
@@ -1537,7 +1537,7 @@ class WindowTest(unittest.TestCase):
             (page.status.get_label(), page.detail.get_label()),
             ("The disc matches DATA", "All 3 files are there and read the same."))
         with open(self.path("pyro.checked")) as asked:
-            self.assertEqual(asked.read(), f"-d /dev/sr9 check --map "
+            self.assertEqual(asked.read(), f"-d /dev/sr9 check --each --map "
                              f"{self.path('a.txt')} /a.txt\n")
         self.assertFalse(os.path.exists(self.path("pyro.args")))  # no burn
         self.assertFalse(page.results.get_visible())
@@ -1590,7 +1590,7 @@ class WindowTest(unittest.TestCase):
 
         def at(seconds, percent):
             clock[0] = seconds * 1_000_000
-            page._on_event(("reading", percent, None, None))  # pyro 0.0.4
+            page._on_event(("reading", percent, percent * 20, 2000))
 
         with mock.patch.object(checkpage.GLib, "get_monotonic_time",
                                lambda: clock[0]):
@@ -1626,6 +1626,48 @@ class WindowTest(unittest.TestCase):
         meter.see(0, 0)
         meter.see(1352, 2)
         self.assertEqual(page._average(), " Read at 1.0× on average.")
+
+    def problems(self, page):
+        return [tuple(label.get_label() for label in (row.name, row.note))
+                for row in page.problems]
+
+    def test_a_check_shows_the_file_at_the_laser_and_the_problems_so_far(self):
+        self.file("pyro.slow", "")
+        page = self.check_page()
+        page.start.emit("clicked")
+        wait_until(lambda: page.percent.get_label() == "40%")
+        self.assertEqual(page.spiral.burnt.head, 800)  # the laser, as burning
+        self.assertTrue(page.watch.get_visible())
+        self.assertEqual(page.problems_head.get_label(), "No problems so far")
+
+        def pyro_says(text):
+            for event in pyro.Parser().feed(text):
+                page._on_event(event)
+
+        pyro_says("\nfile: a/1.jpg\n\nunreadable: a/1.jpg\n\nfile: a/2.jpg\n"
+                  "\nonly on the disc: x\n\ndiffers: b\n")
+        self.assertEqual(page.current.get_label(), "a/2.jpg")
+        self.assertEqual(page.problems_head.get_label(), "Problems (2)")
+        self.assertEqual(self.problems(page), [("a/1.jpg", "cannot be read"),
+                                               ("b", "different")])
+        page.cancel.emit("clicked")
+        wait_until(lambda: not page.busy)
+        self.assertFalse(page.watch.get_visible())
+        self.assertIsNone(page.spiral.burnt.head)
+
+    def test_a_second_check_begins_with_no_problems(self):
+        page = self.checked(differences="differs: a.txt\n")
+        self.assertFalse(page.watch.get_visible())
+        self.assertIsNone(page.spiral.burnt.head)
+        self.file("pyro.slow", "")
+        os.remove(self.path("pyro.differences"))
+        page.refresh.emit("clicked")
+        page._start_over()
+        wait_until(page.start.get_sensitive)
+        page.start.emit("clicked")
+        self.assertEqual((self.problems(page), page.current.get_label()), ([], ""))
+        page.cancel.emit("clicked")
+        wait_until(lambda: not page.busy)
 
     def test_a_blank_disc_or_an_old_pyro_is_not_checked(self):
         page = self.check_page("CD-R, blank, 700 MiB free")

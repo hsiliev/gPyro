@@ -12,7 +12,7 @@ from gpyro.translations import CATALOGS
 SOURCES = sorted((Path(__file__).parents[1] / "gpyro").glob("*.py"))
 # Translated where shown, from a name rather than a literal.
 NAMED = {"CHOOSE", "REST", "OVER", "INSTEAD", "SLOWEST", "FASTER", "UNKNOWN",
-         "FOLLOWS", "KEPT", "FORMATS", "KINDS"}
+         "FOLLOWS", "KEPT", "FORMATS", "KINDS", "NOTES"}
 
 
 def strings(node):
@@ -35,7 +35,9 @@ def wanted():
                 if names & NAMED:
                     # KINDS pairs pyro's word with a heading: only those.
                     said = ([pair.elts[1] for pair in node.value.elts]
-                            if "KINDS" in names else [node.value])
+                            if "KINDS" in names else
+                            node.value.values if "NOTES" in names
+                            else [node.value])
                     found |= {s for each in said for s in strings(each)
                               if not re.fullmatch(r"[\d.]+", s)}
     return found

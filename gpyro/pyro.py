@@ -25,7 +25,7 @@ SECTOR = r"(?:\s+sector (\d+)/(\d+))?"
 PROGRESS = {
     "progress": re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%" + SECTOR),
     "verifying": re.compile(r"verifying\s+(\d+)%" + SECTOR),
-    "reading": re.compile(r"reading\s+(\d+)%" + SECTOR)}
+    "reading": re.compile(r"reading\s+(\d+)%\s+sector (\d+)/(\d+)")}
 BAD = re.compile(r"bad sectors (\d+) (\d+)")
 # `target/release/pyro` of a libpyro checkout next to this one.
 CHECKOUT = Path(__file__).resolve().parents[2] / "libpyro/target/release/pyro"
@@ -176,7 +176,7 @@ def image_size(program, files, udf, on_done):
 
 def check_args(device, files):
     """The arguments of `pyro check` against the files of a compilation."""
-    return ["-d", device, "check", *files]
+    return ["-d", device, "check", "--each", *files]
 
 
 def blank_args(device, full=False):

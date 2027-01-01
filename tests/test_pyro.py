@@ -55,6 +55,12 @@ def run(path, reply=True, cancel_on=None):
 
 
 class ParserTest(unittest.TestCase):
+    def test_a_line_of_reading_cut_off_before_its_sector_waits(self):
+        parser = pyro.Parser()
+        self.assertEqual(parser.feed("\rreading  40%"), [])
+        self.assertEqual(parser.feed("  sector 800/2000"),
+                         [("reading", 40, 800, 2000)])
+
     def test_output_split_anywhere(self):
         parser = pyro.Parser()
         text = ("Writing.\nType yes to continue: \rwriting  40%  buffer  90%"

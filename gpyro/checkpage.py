@@ -5,20 +5,24 @@ The disc is only read. `pyro check --map` takes the files as `burn` does.
 
 import re
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib, Gtk, Pango
 
 from gpyro import dialogs, disc, graph, pyro, rate, spiral
 from gpyro.drivepage import DrivePage
 from gpyro.i18n import _
 
-NEEDED = (0, 0, 4)  # the first pyro with `check --map`
+NEEDED = (0, 0, 4)  # the first pyro with `check --each --map`
 COUNTED = re.compile(r"(\d+) of (\d+) files match\.")
 # What pyro calls each kind of difference, and the heading it is listed under.
 KINDS = (("unreadable", "Cannot be read"), ("differs", "Different on the disc"),
          ("missing", "Missing from the disc"),
          ("only on the disc", "Only on the disc"))
-HARMLESS = "only on the disc"  # a disc of several sessions keeps older files
-LISTED = re.compile(f"({'|'.join(kind for kind, _heading in KINDS)}): (.*)")
+# What is said beside a problem while checking. A file only on the disc is
+# none: a disc of several sessions keeps older files.
+NOTES = {"unreadable": "cannot be read", "differs": "different",
+         "missing": "missing"}
+LISTED = re.compile(
+    f"(file|{'|'.join(kind for kind, _heading in KINDS)}): (.*)")
 
 
 class CheckPage(DrivePage):
@@ -33,26 +37,86 @@ class CheckPage(DrivePage):
         self.graph = graph.Graph()
         self.graph.set_visible(False)
         self.body.append(self.graph)
+        self.watch = self._watch()
+        self.body.append(self.watch)
         self.results = self._results()
         self.body.append(self.results)
         self.append(self._bottom())
         self._begin_looking()
 
     def _progress(self):
-        """The disc, filling as it is read."""
+        """The disc, filling as it is read, and the figures below it."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
                       visible=False)
         self.spiral = spiral.Spiral(least=150)
         box.append(self.spiral)
+        figures = Gtk.Box(spacing=28, halign=Gtk.Align.CENTER)
         self.percent = Gtk.Label()
         self.percent.add_css_class("title-4")
-        box.append(self.percent)
         self.speed = Gtk.Label()
-        box.append(self.speed)
         self.left = Gtk.Label()
         self.left.add_css_class("dim-label")
-        box.append(self.left)
+        for figure in (self.percent, self.speed, self.left):
+            figures.append(figure)
+        box.append(figures)
         return box
+
+    def _watch(self):
+        """The file at the laser, and the problems found so far."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
+                      visible=False)
+        line = Gtk.Box(spacing=8)
+        line.add_css_class("current-file")
+        dot = Gtk.Box(valign=Gtk.Align.CENTER)
+        dot.add_css_class("laser-dot")
+        line.append(dot)
+        self.current = Gtk.Label(xalign=0, hexpand=True,
+                                 ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.current.add_css_class("heading")
+        line.append(self.current)
+        box.append(line)
+        self.problems_head = Gtk.Label(xalign=0)
+        self.problems_head.add_css_class("heading")
+        box.append(self.problems_head)
+        self.problems = []  # the rows of the list
+        self._rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
+                             margin_top=4, margin_bottom=4,
+                             margin_start=10, margin_end=10)
+        self._listing = Gtk.ScrolledWindow(
+            child=self._rows, min_content_height=100, has_frame=True)
+        box.append(self._listing)
+        return box
+
+    def _add_problem(self, path, note):
+        row = Gtk.Box(spacing=8)
+        row.name = Gtk.Label(label=path, xalign=0, hexpand=True,
+                             ellipsize=Pango.EllipsizeMode.MIDDLE)
+        row.note = Gtk.Label(label=note)
+        for label in (Gtk.Label(label="✗"), row.name, row.note):
+            label.add_css_class("error")
+            row.append(label)
+        self.problems.append(row)
+        self._rows.append(row)
+        self._count_problems()
+
+    def _count_problems(self):
+        """Say how many; the list keeps its room, so nothing jumps."""
+        count = len(self.problems)
+        self.problems_head.set_label(
+            _("Problems ({count})").format(count=count) if count
+            else _("No problems so far"))
+        self._listing.set_opacity(bool(count))
+        if count:
+            self.problems_head.add_css_class("error")
+        else:
+            self.problems_head.remove_css_class("error")
+
+    def _begin_watch(self):
+        self.current.set_label("")
+        for row in self.problems:
+            self._rows.remove(row)
+        self.problems.clear()
+        self._count_problems()
 
     def _results(self):
         self.found = Gtk.TextView(editable=False, cursor_visible=False,
@@ -119,6 +183,7 @@ class CheckPage(DrivePage):
         """The disc in place of the drive, or the drive again."""
         self.progress.set_visible(shown)
         self.graph.set_visible(shown)
+        self.watch.set_visible(shown and self.busy)
         self.options.set_visible(not shown)
         self.start.set_visible(not shown)
         self.cancel.set_visible(shown and self.busy)
@@ -136,7 +201,7 @@ class CheckPage(DrivePage):
             return
         self._differences, self._count = [], None
         self._since = GLib.get_monotonic_time()
-        # The size of the files places what pyro 0.0.4 says.
+        # Their size until pyro says how much it will read.
         single = disc.single_speed(self._found) * 1000 or 1
         self.spiral.burnt = self.graph.burnt = spiral.Burnt(
             capacity=max(self.size // rate.SECTOR, 1),
@@ -144,6 +209,7 @@ class CheckPage(DrivePage):
         self.speed.set_label("–")
         self.percent.set_label("0%")
         self.left.set_label("")
+        self._begin_watch()
         self._show_progress(True)
         self.window.set_busy(True)
         self._headline(
@@ -165,10 +231,7 @@ class CheckPage(DrivePage):
 
     def _on_reading(self, percent, done, total):
         burnt = self.spiral.burnt
-        if total:
-            burnt.capacity, burnt.verified = total, done
-        else:  # pyro 0.0.4 says a whole percentage alone
-            burnt.verified = burnt.capacity * percent // 100
+        burnt.capacity, burnt.verified, burnt.head = total, done, done
         now = GLib.get_monotonic_time()
         burnt.reading.see(burnt.verified, now / 1e6)
         if burnt.reading.latest is not None:
@@ -185,13 +248,22 @@ class CheckPage(DrivePage):
         if match := COUNTED.fullmatch(text):
             self._count = int(match[1]), int(match[2])
         elif match := LISTED.fullmatch(text):
-            self._differences.append(match.groups())
+            kind, path = match.groups()
+            if kind == "file":
+                self.current.set_label(path)
+                return
+            self._differences.append((kind, path))
+            if kind in NOTES:
+                self._add_problem(path, _(NOTES[kind]))
 
     def _on_done(self, _status, error):
         self.job = None
         self.window.set_busy(False)
         self.cancel.set_visible(False)
         self.done.set_visible(True)
+        self.watch.set_visible(False)
+        self.spiral.burnt.head = None
+        self.spiral.queue_draw()
         # pyro fails a disc that differs; the count says it did compare.
         if self._count is None:
             self._say_failure(error)
@@ -206,7 +278,7 @@ class CheckPage(DrivePage):
 
     def _say_result(self):
         matching, files = self._count
-        differs = any(kind != HARMLESS for kind, _path in self._differences)
+        differs = any(kind in NOTES for kind, _path in self._differences)
         headline = (_("The disc differs from {volume}") if differs
                     else _("The disc matches {volume}"))
         detail = (_("All {files} files are there and read the same.")

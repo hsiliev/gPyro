@@ -25,6 +25,11 @@ CSS = "".join(
     f".chip-{name} {{ background: {colour}; border-radius: 3px; }}"
     for name, colour in (("old", OLD), ("written", YELLOW), ("verified", GREEN),
                          ("bad", RED)))
+# The laser of the drawing, to mark the file it is reading.
+CSS += (f".laser-dot {{ background: #ffffff; border: 3px solid {INK};"
+        " border-radius: 7px; min-width: 7px; min-height: 7px; }"
+        f".current-file {{ background: alpha({GREEN}, 0.12);"
+        " border-radius: 6px; padding: 7px 10px; }")
 BEAT = 1_100_000  # microseconds from one ring to the next
 STILL = 0.35  # where the ring stands when nothing is to move
 

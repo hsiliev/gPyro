@@ -4,6 +4,8 @@ Each release takes its notes from here: add a section `## <version>` before tagg
 
 ## Unreleased
 
+- **Check a disc…** compares a burned disc with the compilation (needs `pyro`
+  0.0.4).
 - Draws the write and read-back speed over the disc while burning, and says the
   averages when done.
 - Speaks German, French, Russian and Bulgarian as well as English. It follows the

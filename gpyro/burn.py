@@ -8,15 +8,13 @@ import re
 
 from gi.repository import GLib, Gtk
 
-from gpyro import (buffer, dialogs, disc, graph, media, mounts, pyro,
-                   rate, speeds, spiral)
+from gpyro import (buffer, dialogs, disc, graph, mounts, pyro, rate,
+                   speeds, spiral)
+from gpyro.drivepage import DrivePage
 from gpyro.i18n import _
 
 # Where the kernel says what the drives can do.
 DRIVE_TABLE = "/proc/sys/dev/cdrom/info"
-# How often to ask the kernel whether the disc in the drive has changed.
-POLL_MS = 1500
-CHOOSE = "Choose a drive…"  # translated where shown
 SECTOR = 2048
 SECTORS_PER_MIB = (1 << 20) // SECTOR
 STARTS_AT = re.compile(r"Writing from sector (\d+)\.")
@@ -50,24 +48,17 @@ def _mark(chip, colour):
     chip.set_css_classes([f"chip-{colour}"] if colour else [])
 
 
-class BurnPage(Gtk.Box):
+class BurnPage(DrivePage):
     """Burns either an image file or the files of a compilation."""
 
     def __init__(self, window, program, **source):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12,
-                         margin_top=24, margin_bottom=24,
-                         margin_start=24, margin_end=24)
-        self.window, self.program = window, program
+        super().__init__(window, program)
         self.source = dict(source)
         self.size = self.source.pop("size", None)
         if self.size is None:
             self.size = _file_size(source["image"])
-        self.job = None
-        self._drives = []
-        self._found = None  # the disc in the chosen drive
         self._simulated = False
-        self._looks = 0  # Only the answer to the latest look counts.
-        self._checks = 0  # And only the latest measuring of the image.
+        self._checks = 0  # Only the latest measuring of the image counts.
         self._picked = False  # A format chosen by hand is left alone.
         self._written = False  # True once only the verification is left.
         self._total = 0  # sectors this burn writes, as pyro counts them
@@ -76,7 +67,6 @@ class BurnPage(Gtk.Box):
         self._agreed = False  # to erasing, and so to the burn after it
         self._wipes = False  # this burn erases the disc first
         self._needed = self.size  # bytes of the image, as last measured
-        self._media = None  # the kernel's drive status at the last disc read
         self._buffer = buffer.Watch()
         self._since = 0  # when the writing or the reading back began
         self._suggesting = False
@@ -84,32 +74,12 @@ class BurnPage(Gtk.Box):
         what = (_("Image: {path}").format(path=source['image']) if "image" in source
                 else source["volume"])
         self._what = f"{what}, {GLib.format_size(self.size)}"
-        # What does not fit a short window scrolls; the buttons stay.
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        self.append(Gtk.ScrolledWindow(
-            child=body, vexpand=True,
-            hscrollbar_policy=Gtk.PolicyType.NEVER))
-        self.status = Gtk.Label(xalign=0, wrap=True)
-        self.status.add_css_class("title-2")
-        body.append(self.status)
-        self.detail = Gtk.Label(xalign=0, wrap=True)
-        self.detail.add_css_class("dim-label")
-        body.append(self.detail)
-
-        # One column of names, across the two grids.
-        self._names = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
-        self.options = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
-                               margin_top=6)
-        self.options.append(self._drive_choice())
         self.settings = self._settings()
         self.options.append(self.settings)
-        body.append(self.options)
-
         self.progress = self._progress()
-        body.append(self.progress)
+        self.body.append(self.progress)
         self.append(self._bottom())
-        self._read_drives()
-        GLib.timeout_add(POLL_MS, self._watch_media)
+        self._begin_looking()
 
     def _progress(self):
         """What is shown of a burn: the disc and three figures."""
@@ -161,32 +131,6 @@ class BurnPage(Gtk.Box):
             image="image" in self.source))
         line.append(self.done)
         return line
-
-    def _name(self, text):
-        label = Gtk.Label(label=text, xalign=0, valign=Gtk.Align.CENTER)
-        label.add_css_class("dim-label")
-        self._names.add_widget(label)
-        return label
-
-    def _drive_choice(self):
-        grid = Gtk.Grid(row_spacing=10, column_spacing=14)
-        line = Gtk.Box(spacing=8)
-        self.drive = Gtk.DropDown(hexpand=True)
-        self.drive.connect("notify::selected", lambda *_: self._start_over())
-        line.append(self.drive)
-        self.refresh = Gtk.Button(icon_name="view-refresh-symbolic",
-                                  tooltip_text=_("Refresh"))
-        self.refresh.connect("clicked", lambda *_: self._read_drives())
-        line.append(self.refresh)
-        grid.attach(self._name(_("Drive")), 0, 0, 1, 1)
-        grid.attach(line, 1, 0, 1, 1)
-        self.disc = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        grid.attach(self._name(_("In the drive")), 0, 1, 1, 1)
-        grid.attach(self.disc, 1, 1, 1, 1)
-        self.verdict = Gtk.Label(xalign=0, wrap=True, visible=False)
-        self.verdict.add_css_class("heading")
-        grid.attach(self.verdict, 1, 2, 1, 1)
-        return grid
 
     def _settings(self):
         """What is proposed once the disc can take the job."""
@@ -277,38 +221,11 @@ class BurnPage(Gtk.Box):
         self.advice.set_label(text)
         self.advice.set_visible(bool(text))
 
-    @property
-    def busy(self):
-        return self.job is not None
-
     def stop(self):
         if self.job:
             self.status.set_label(_("Stopping…"))
             self.detail.set_label(_("The drive is being left in a safe state."))
             self.job.cancel()
-
-    def _device(self):
-        # With several drives the first line only asks to choose.
-        index = self.drive.get_selected() - (len(self._drives) > 1)
-        return self._drives[index][0] if 0 <= index < len(self._drives) else None
-
-    def _read_drives(self):
-        chosen = self._device()
-        try:
-            self._drives = pyro.list_drives(self.program)
-            problem = "" if self._drives else _("No optical drive found.")
-        except pyro.PyroError as error:
-            self._drives, problem = [], _("Cannot run pyro: {error}").format(error=error)
-        names = [f"{name}  ({device})" for device, name in self._drives]
-        first = len(names) > 1
-        self.drive.set_model(
-            Gtk.StringList.new([_(CHOOSE), *names] if first else names))
-        devices = [device for device, _ in self._drives]
-        if chosen in devices:
-            self.drive.set_selected(devices.index(chosen) + first)
-        self._start_over()
-        if problem:
-            self.status.set_label(problem)
 
     def _show_progress(self, shown):
         """The disc of a burn in place of the settings, or the other way."""
@@ -317,65 +234,22 @@ class BurnPage(Gtk.Box):
         self.done.set_visible(False)
         self.start.set_visible(not shown)
 
-    def back_to_settings(self):
-        """Leave the disc of a burn that has ended; False if not on it."""
-        if not self.progress.get_visible() or self.busy:
-            return False
-        self._show_progress(False)
-        self._start_over()
-        return True
-
     def _start_over(self):
         """Forget how the last burn ended and look at the drive."""
         self.details.set_expanded(False)
         self._read_disc()
 
-    def _read_disc(self):
-        """Look at the chosen drive; settings wait until its disc is known."""
-        device = self._device()
-        self._looks += 1
-        look = self._looks
-        self._found = None
+    def _reset(self):
+        """Nothing is offered until the disc is known."""
         self.start.set_label(_("Burn"))
         self.settings.set_visible(False)
         self.start.set_sensitive(False)
         self._say_verdict("")
         self._headline(_("Cannot burn yet"), self._what + ".")
-        if not device or self.busy:
-            self.disc.set_label("")
-            return
-        self.disc.set_label(_("Reading the disc…"))
-        self._media = media.status(device)  # the change the poller watches from
 
-        def done(text):
-            if look == self._looks and not self.busy:
-                self._judge(device, text)
-
-        pyro.disc_info(self.program, device, done)
-
-    def _watch_media(self):
-        """Read the disc again, without a Refresh, once the kernel says the one
-        in the drive has changed: a disc put in and the tray closed, or taken
-        out. Cheap; the disc itself is still identified by pyro. Off while a
-        burn runs, so the device is left alone, and gone once the page is."""
-        if self.get_root() is None:
-            return False
-        device = self._device()
-        if device and not self.busy:
-            now = media.status(device)
-            if now is not None and now != self._media:
-                self._media = now
-                self._read_disc()
-        return True
-
-    def _headline(self, headline, detail):
-        """How things stand."""
-        self.status.set_label(headline)
-        self.detail.set_label(detail)
-
-    def _say_verdict(self, reason):
-        self.verdict.set_label(reason)
-        self.verdict.set_visible(bool(reason))
+    def fresh(self):
+        """The same page anew, as for another language."""
+        return BurnPage(self.window, self.program, size=self.size, **self.source)
 
     def _judge(self, device, text):
         found = self._found = disc.parse(text)
@@ -578,7 +452,6 @@ class BurnPage(Gtk.Box):
 
     def _say_speed(self, speed):
         self.speed_figure.set_label("–" if speed is None else f"{speed:.1f}×")
-
 
     def _mark_bad(self, counting):
         """The last figure has a square while it counts bad places found."""

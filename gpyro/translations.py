@@ -7,6 +7,57 @@ speed "x" are kept as they are.
 """
 
 DE = {
+    # Checking a disc
+    "Check a disc…":
+        "Disc prüfen…",
+    "Check disc":
+        "Disc prüfen",
+    "Cancel check":
+        "Prüfung abbrechen",
+    "Save list…":
+        "Liste speichern…",
+    "Text files":
+        "Textdateien",
+    "{volume}. The disc is only read.":
+        "{volume}. Die Disc wird nur gelesen.",
+    "Cannot check yet":
+        "Noch nicht prüfbereit",
+    "Ready to check":
+        "Bereit zum Prüfen",
+    "Insert the disc to check, then refresh.":
+        "Legen Sie die zu prüfende Disc ein und aktualisieren Sie.",
+    "The disc is blank.":
+        "Die Disc ist leer.",
+    "Checking the disc":
+        "Disc wird geprüft",
+    "Comparing it with {volume} on this computer.":
+        "Vergleich mit {volume} auf diesem Rechner.",
+    "checked, {time} left":
+        "geprüft, noch {time}",
+    "The check was cancelled.":
+        "Die Prüfung wurde abgebrochen.",
+    "The disc could not be checked":
+        "Die Disc konnte nicht geprüft werden",
+    "The disc differs from {volume}":
+        "Die Disc weicht von {volume} ab",
+    "The disc matches {volume}":
+        "Die Disc stimmt mit {volume} überein",
+    "All {files} files are there and read the same.":
+        "Alle {files} Dateien sind vorhanden und gleich.",
+    "{matching} of {files} files match.":
+        "{matching} von {files} Dateien stimmen überein.",
+    "Cannot be read":
+        "Nicht lesbar",
+    "Different on the disc":
+        "Auf der Disc anders",
+    "Missing from the disc":
+        "Fehlt auf der Disc",
+    "Only on the disc":
+        "Nur auf der Disc",
+    "A check is running":
+        "Eine Prüfung läuft",
+    "Cannot check":
+        "Prüfen nicht möglich",
     # Speed
     "speed":
         "Geschwindigkeit",
@@ -253,6 +304,57 @@ DE = {
 }
 
 FR = {
+    # Checking a disc
+    "Check a disc…":
+        "Vérifier un disque…",
+    "Check disc":
+        "Vérifier le disque",
+    "Cancel check":
+        "Annuler la vérification du disque",
+    "Save list…":
+        "Enregistrer la liste…",
+    "Text files":
+        "Fichiers texte",
+    "{volume}. The disc is only read.":
+        "{volume}. Le disque est seulement lu.",
+    "Cannot check yet":
+        "Vérification pas encore possible",
+    "Ready to check":
+        "Prêt à vérifier",
+    "Insert the disc to check, then refresh.":
+        "Insérez le disque à vérifier, puis actualisez.",
+    "The disc is blank.":
+        "Le disque est vierge.",
+    "Checking the disc":
+        "Vérification du disque",
+    "Comparing it with {volume} on this computer.":
+        "Comparaison avec {volume} sur cet ordinateur.",
+    "checked, {time} left":
+        "vérifié, reste {time}",
+    "The check was cancelled.":
+        "La vérification a été annulée.",
+    "The disc could not be checked":
+        "Impossible de vérifier le disque",
+    "The disc differs from {volume}":
+        "Le disque diffère de {volume}",
+    "The disc matches {volume}":
+        "Le disque correspond à {volume}",
+    "All {files} files are there and read the same.":
+        "Les {files} fichiers sont tous là et identiques.",
+    "{matching} of {files} files match.":
+        "{matching} fichiers sur {files} correspondent.",
+    "Cannot be read":
+        "Illisibles",
+    "Different on the disc":
+        "Différents sur le disque",
+    "Missing from the disc":
+        "Absents du disque",
+    "Only on the disc":
+        "Seulement sur le disque",
+    "A check is running":
+        "Une vérification est en cours",
+    "Cannot check":
+        "Vérification impossible",
     # Speed
     "speed":
         "vitesse",
@@ -488,6 +590,57 @@ FR = {
 }
 
 RU = {
+    # Checking a disc
+    "Check a disc…":
+        "Проверить диск…",
+    "Check disc":
+        "Проверить диск",
+    "Cancel check":
+        "Отменить проверку диска",
+    "Save list…":
+        "Сохранить список…",
+    "Text files":
+        "Текстовые файлы",
+    "{volume}. The disc is only read.":
+        "{volume}. Диск только читается.",
+    "Cannot check yet":
+        "Пока нельзя проверить",
+    "Ready to check":
+        "Готово к проверке",
+    "Insert the disc to check, then refresh.":
+        "Вставьте проверяемый диск и обновите.",
+    "The disc is blank.":
+        "Диск чистый.",
+    "Checking the disc":
+        "Проверка диска",
+    "Comparing it with {volume} on this computer.":
+        "Сравнение с {volume} на этом компьютере.",
+    "checked, {time} left":
+        "проверено, осталось {time}",
+    "The check was cancelled.":
+        "Проверка отменена.",
+    "The disc could not be checked":
+        "Не удалось проверить диск",
+    "The disc differs from {volume}":
+        "Диск отличается от {volume}",
+    "The disc matches {volume}":
+        "Диск совпадает с {volume}",
+    "All {files} files are there and read the same.":
+        "Все файлы на месте и совпадают: {files}.",
+    "{matching} of {files} files match.":
+        "Совпадают файлы: {matching} из {files}.",
+    "Cannot be read":
+        "Не читаются",
+    "Different on the disc":
+        "Отличаются на диске",
+    "Missing from the disc":
+        "Нет на диске",
+    "Only on the disc":
+        "Только на диске",
+    "A check is running":
+        "Идёт проверка",
+    "Cannot check":
+        "Не удаётся проверить",
     # Speed
     "speed":
         "скорость",
@@ -717,6 +870,57 @@ RU = {
 }
 
 BG = {
+    # Checking a disc
+    "Check a disc…":
+        "Проверка на диск…",
+    "Check disc":
+        "Проверка на диска",
+    "Cancel check":
+        "Отмяна на проверката на диска",
+    "Save list…":
+        "Запазване на списъка…",
+    "Text files":
+        "Текстови файлове",
+    "{volume}. The disc is only read.":
+        "{volume}. Дискът само се чете.",
+    "Cannot check yet":
+        "Още не може да се проверява",
+    "Ready to check":
+        "Готов за проверка",
+    "Insert the disc to check, then refresh.":
+        "Поставете диска за проверка и опреснете.",
+    "The disc is blank.":
+        "Дискът е празен.",
+    "Checking the disc":
+        "Проверка на диска",
+    "Comparing it with {volume} on this computer.":
+        "Сравнение с {volume} на този компютър.",
+    "checked, {time} left":
+        "проверени, остават {time}",
+    "The check was cancelled.":
+        "Проверката беше отменена.",
+    "The disc could not be checked":
+        "Дискът не можа да се провери",
+    "The disc differs from {volume}":
+        "Дискът се различава от {volume}",
+    "The disc matches {volume}":
+        "Дискът съвпада с {volume}",
+    "All {files} files are there and read the same.":
+        "Всички файлове са налице и съвпадат: {files}.",
+    "{matching} of {files} files match.":
+        "Съвпадащи файлове: {matching} от {files}.",
+    "Cannot be read":
+        "Не се четат",
+    "Different on the disc":
+        "Различни на диска",
+    "Missing from the disc":
+        "Липсват на диска",
+    "Only on the disc":
+        "Само на диска",
+    "A check is running":
+        "Тече проверка",
+    "Cannot check":
+        "Проверката е невъзможна",
     # Speed
     "speed":
         "скорост",

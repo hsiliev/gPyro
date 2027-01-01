@@ -4,6 +4,7 @@ from gi.repository import Gio, Gtk
 
 from gpyro import dialogs, pyro
 from gpyro.burn import BurnPage
+from gpyro.checkpage import CheckPage
 from gpyro.i18n import _
 from gpyro.compilation import (IMAGE_SUFFIXES, SUFFIX, Compilation,
                                CompilationError, is_image)
@@ -101,8 +102,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.save_button.set_tooltip_text(_("Save compilation (Ctrl+S)"))
 
     def relocalize(self):
-        """Show the current language. Pages are made anew, but a burn that
-        runs, or shows how it ended, is left as it is."""
+        """Show the current language. Pages are made anew, but one that works
+        on a disc, or shows how that ended, is left as it is."""
         self.menu_button.set_menu_model(self._build_menu())
         self._retranslate_header()
         root = self.pages[0]
@@ -111,8 +112,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._swap(0, editor)
         for number, page in enumerate(self.pages[1:], 1):
             if not page.busy and not page.progress.get_visible():
-                self._swap(number, BurnPage(self, self.program, size=page.size,
-                                            **page.source))
+                self._swap(number, page.fresh())
         self.update_delete()
 
     def _swap(self, number, page):
@@ -176,6 +176,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def show_burn(self, **source):
         self._push(BurnPage(self, self.program, **source))
+
+    def show_check(self, files, volume):
+        self._push(CheckPage(self, self.program, files, volume))
 
     def set_busy(self, busy):
         """While burning there is no leaving the page."""
@@ -243,8 +246,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_close_request(self, *_args):
         """Returns True to keep the window open."""
-        if any(isinstance(p, BurnPage) and p.busy for p in self.pages):
-            dialogs.error(self, _("A burn is running"),
+        if busy := next((p for p in self.pages[1:] if p.busy), None):
+            dialogs.error(self, _("A check is running")
+                          if isinstance(busy, CheckPage) else _("A burn is running"),
                           _("Wait for it to finish, or cancel it first."),
                           icon="dialog-information")
             return True

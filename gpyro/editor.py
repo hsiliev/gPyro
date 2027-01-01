@@ -40,6 +40,9 @@ class EditorPage(Gtk.Box):
         self.burn = Gtk.Button(label=_("Burn…"))
         self.burn.add_css_class("suggested-action")
         self.burn.connect("clicked", self._on_burn)
+        self.check = Gtk.Button(label=_("Check a disc…"))
+        self.check.connect("clicked", self._on_check)
+        self.fit.line.append(self.check)
         self.fit.line.append(self.burn)
         self.append(views)
         self.append(self.fit)
@@ -245,15 +248,23 @@ class EditorPage(Gtk.Box):
         self._describe_shown()
         self._show_total()
 
-    def _on_burn(self, *_args):
+    def _files(self, cannot):
+        """The compilation as pyro takes it, or None, having said why not."""
         try:
-            files = self.compilation.arguments()
+            return self.compilation.arguments()
         except CompilationError as error:
-            dialogs.error(self.window, _("Cannot burn"), str(error))
-            return
-        self.window.show_burn(files=files, volume=self.compilation.volume,
-                              size=sum(map(self._bytes,
-                                           self.compilation.on_disc())))
+            dialogs.error(self.window, cannot, str(error))
+            return None
+
+    def _on_check(self, *_args):
+        if files := self._files(_("Cannot check")):
+            self.window.show_check(files, self.compilation.volume)
+
+    def _on_burn(self, *_args):
+        if (files := self._files(_("Cannot burn"))) is not None:
+            self.window.show_burn(files=files, volume=self.compilation.volume,
+                                  size=sum(map(self._bytes,
+                                               self.compilation.on_disc())))
 
     def _add_nodes(self, entries):
         """Show new entries, opened; what was open stays so."""
@@ -351,6 +362,7 @@ class EditorPage(Gtk.Box):
         items = [(self._bytes(node.entry), node.colour) for node in self.top
                  if not node.entry.off]
         self.burn.set_sensitive(self.fit.show_files(items, self._extra))
+        self.check.set_sensitive(bool(items))
         self.hint.set_visible(not self.top.get_n_items())
         self._measure_image([size for size, _ in items])
 

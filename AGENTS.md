@@ -78,6 +78,8 @@ a statement that spans several. Those have not been run.
 | `gpyro/spiral.py` | The disc of a burn, drawn with cairo: what was there before, written, verified and bad sectors; the figures below carry its colours |
 | `gpyro/graph.py` | Speed over the disc below the spiral, writing and reading back, drawn with cairo |
 | `gpyro/rate.py` | Speed from the sectors of pyro's progress lines; no GTK |
+| `gpyro/drivepage.py` | What the burn and check pages share: the drive, reading its disc, watching for another |
+| `gpyro/checkpage.py` | Compares a burned disc with the files of a compilation |
 | `gpyro/burn.py` | Drive, then proposed settings; in their place the progress of a burn |
 | `gpyro/disc.py` | What is in the drive, whether it can take a job, what to propose; no GTK |
 | `gpyro/dialogs.py` | Questions and errors in Mint 27's layout (GTK 4's `AlertDialog` still has the old one); file dialogs and drops |
@@ -190,7 +192,7 @@ is unknown.
 The order is: drive (preselected only when there is one), then the disc is read with
 `pyro info`, then `disc.problem` either says why it cannot take the job or the settings are
 shown, proposed to fit the disc. While the page is up and no burn is running, it polls the
-kernel's cheap drive status (`media.status`, every `burn.POLL_MS`); when that changes — a disc
+kernel's cheap drive status (`media.status`, every `drivepage.POLL_MS`); when that changes — a disc
 put in and the tray closed, or one taken out — it reads the disc again with `pyro`, so the
 user need not press Refresh. The disc is still identified only by `pyro`. The poll stops once
 the page is left (`_watch_media` returns False when the page has no root). `disc.py` mirrors `check_disc` and the size check of
@@ -230,6 +232,15 @@ The speed is not reported by `pyro`: `rate.Meter` times its progress lines, taki
 a reading no sooner than `rate.GAP` after the last, as lines arrive in bunches. So
 it includes the drive's buffer, mostly at the start. The average is of the whole
 pass and is said when the burn succeeds; a test write has none.
+
+## Checking a disc
+
+"Check a disc…" compares the disc with what "Burn" would send: `pyro check --map`,
+which needs `pyro` 0.0.4 (`checkpage.NEEDED`; burning still needs only 0.0.3). Its
+results are on stdout and the rest on stderr, read merged. It exits 1 both for a disc
+that differs and on an error: the `N of M files match.` line tells them apart. Files
+only on the disc are listed but do not fail it, as a disc of several sessions keeps
+older files. Tried against an image and stand-ins, not yet against a disc.
 
 ## Files already on the disc
 

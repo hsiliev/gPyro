@@ -24,7 +24,8 @@ QUESTION = "Type yes to continue:"
 SECTOR = r"(?:\s+sector (\d+)/(\d+))?"
 PROGRESS = {
     "progress": re.compile(r"writing\s+(\d+)%\s+buffer\s+(\d+)%" + SECTOR),
-    "verifying": re.compile(r"verifying\s+(\d+)%" + SECTOR)}
+    "verifying": re.compile(r"verifying\s+(\d+)%" + SECTOR),
+    "reading": re.compile(r"reading\s+(\d+)%")}
 BAD = re.compile(r"bad sectors (\d+) (\d+)")
 # `target/release/pyro` of a libpyro checkout next to this one.
 CHECKOUT = Path(__file__).resolve().parents[2] / "libpyro/target/release/pyro"
@@ -93,7 +94,7 @@ def _progress(text):
     return None
 
 
-def require(program):
+def require(program, least=NEEDED):
     """Raise PyroError unless `program` is a pyro new enough to use."""
     try:
         process = Gio.Subprocess.new(
@@ -103,11 +104,11 @@ def require(program):
     except GLib.Error as error:
         raise PyroError(error.message) from error
     match = re.fullmatch(r"pyro (\d+)\.(\d+)\.(\d+)", out.strip())
-    if match and tuple(map(int, match.groups())) >= NEEDED:
+    if match and tuple(map(int, match.groups())) >= least:
         return
     found = (_("is {version}").format(version=".".join(match.groups()))
              if match else _("does not tell its version"))
-    needed = ".".join(map(str, NEEDED))
+    needed = ".".join(map(str, least))
     raise PyroError(_("pyro {needed} or later is needed; {program} {found}")
                     .format(needed=needed, program=program, found=found))
 
@@ -172,6 +173,11 @@ def image_size(program, files, udf, on_done):
     _ask(program, ["iso", "--size", *udf, *files], answered)
 
 
+def check_args(device, files):
+    """The arguments of `pyro check` against the files of a compilation."""
+    return ["-d", device, "check", *files]
+
+
 def blank_args(device, full=False):
     """The arguments of `pyro blank`."""
     return ["-d", device, "blank", *(["--full"] if full else [])]
@@ -205,20 +211,23 @@ class Job:
     the exit status (0 done) and pyro's message.
     """
 
-    def __init__(self, program, args, on_event, on_done):
+    def __init__(self, program, args, on_event, on_done, merged=False):
+        """`merged` reads what pyro prints as results along with the rest."""
         self._on_event, self._on_done = on_event, on_done
         self._parser = Parser()
         self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self._error = ""
         self.asking = False
-        flags = (Gio.SubprocessFlags.STDIN_PIPE
-                 | Gio.SubprocessFlags.STDOUT_SILENCE
-                 | Gio.SubprocessFlags.STDERR_PIPE)
+        flags = Gio.SubprocessFlags.STDIN_PIPE | (
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE
+            if merged else
+            Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
         try:
             self._process = Gio.Subprocess.new([program, *args], flags)
         except GLib.Error as error:
             raise PyroError(error.message) from error
-        self._read(self._process.get_stderr_pipe())
+        self._read(self._process.get_stdout_pipe() if merged
+                   else self._process.get_stderr_pipe())
 
     def answer(self, yes):
         self.asking = False

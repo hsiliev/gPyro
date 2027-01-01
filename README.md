@@ -47,6 +47,10 @@ sectors. If the disc already holds files, or must be unmounted or erased first,
 gPyro asks before writing anything. The burning itself is done by `pyro` in a
 separate process, so a crash of the window cannot ruin a disc.
 
+**Check a disc…** compares a burned disc with the files of the compilation, byte
+for byte, and lists what cannot be read, differs or is missing. It needs `pyro`
+0.0.4 or later.
+
 **New**, **Open…**, and dropping a `.gpyro`, `.iso` or `.img` file all do what you
 would expect; the installed package also opens `.gpyro` files with gPyro.
 

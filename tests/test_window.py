@@ -16,7 +16,8 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from gpyro import burn, dialogs, disc, editor as editor_module  # noqa: E402
+from gpyro import burn, dialogs, disc, drivepage  # noqa: E402
+from gpyro import editor as editor_module  # noqa: E402
 from gpyro import i18n, media, mounts  # noqa: E402
 from gpyro.burn import BurnPage  # noqa: E402
 from gpyro.compilation import Compilation  # noqa: E402
@@ -28,9 +29,16 @@ from gpyro.window import MainWindow  # noqa: E402
 
 FAKE = r"""#!/bin/sh
 case "$*" in
---version) cat "$0.version" 2>/dev/null || echo 'pyro 0.0.3';;
+--version) cat "$0.version" 2>/dev/null || echo 'pyro 0.0.4';;
 # How many sectors an image takes; without the file, a pyro that cannot say.
 iso*) echo "$*" > "$0.iso"; cat "$0.sectors" 2>/dev/null || exit 2;;
+*" check "*) echo "$*" > "$0.checked"
+   [ -e "$0.slow" ] && { trap 'printf "\npyro: cancelled.\n"; exit 1' INT
+      printf '\rreading  40%%'; while [ -e "$0" ]; do sleep 0.05; done; }
+   [ -e "$0.stuck" ] && { printf 'pyro: the drive gave up\n' >&2; exit 1; }
+   printf '\rreading 100%%\n' >&2
+   [ -e "$0.differences" ] || { printf '3 of 3 files match.\nThe disc holds what was given.\n' >&2; exit 0; }
+   printf '2 of 3 files match.\n' >&2; cat "$0.differences"; exit 1;;
 *" blank"|*" blank --full") echo "$*" > "$0.blank"
    printf 'Blanking destroys everything on the CD-RW.\nType yes to continue: ' >&2
    read answer
@@ -761,8 +769,8 @@ class WindowTest(unittest.TestCase):
         # reads it on its own, the kernel status having changed.
         self.file("pyro.disc", "no disc, or one the drive cannot identify")
         present = [media.CDS_DISC_OK - 3]  # a "no disc" status, not disc-ok
-        with mock.patch.object(burn, "POLL_MS", 30), \
-                mock.patch.object(burn.media, "status", lambda device: present[0]):
+        with mock.patch.object(drivepage, "POLL_MS", 30), \
+                mock.patch.object(drivepage.media, "status", lambda device: present[0]):
             self.window.show_burn(image=self.file("a.iso"))
             page = self.window.page
             wait_until(lambda: "Insert a disc" in page.verdict.get_label())
@@ -1494,6 +1502,95 @@ class WindowTest(unittest.TestCase):
                 "The disc holds exactly what was sent.")
             page.cancel.emit("clicked")
             wait_until(lambda: not page.busy)
+
+    def check_page(self, disc="DVD+R, complete, 0 MiB free"):
+        self.file("pyro.disc", disc + "\n")
+        editor = self.editor()
+        editor.add_paths([self.file("a.txt")])
+        editor.check.emit("clicked")
+        page = self.window.page
+        wait_until(lambda: disc.split(",")[0] in page.disc.get_label())
+        return page
+
+    def checked(self, **pyro):
+        for name, text in pyro.items():
+            self.file(f"pyro.{name}", text)
+        page = self.check_page()
+        page.start.emit("clicked")
+        wait_until(lambda: not page.busy)
+        return page
+
+    def listed(self, page):
+        found = page.found.get_buffer()
+        return found.get_text(*found.get_bounds(), False)
+
+    def test_there_is_a_disc_to_check_once_there_is_something_to_compare(self):
+        editor = self.editor()
+        self.assertFalse(editor.check.get_sensitive())
+        editor.add_paths([self.big("huge", 200 * 10**9)])  # too big to burn
+        self.assertTrue(editor.check.get_sensitive())
+
+    def test_a_disc_that_matches_is_said(self):
+        page = self.checked()
+        self.assertEqual(
+            (page.status.get_label(), page.detail.get_label()),
+            ("The disc matches DATA", "All 3 files are there and read the same."))
+        with open(self.path("pyro.checked")) as asked:
+            self.assertEqual(asked.read(), f"-d /dev/sr9 check --map "
+                             f"{self.path('a.txt')} /a.txt\n")
+        self.assertFalse(os.path.exists(self.path("pyro.args")))  # no burn
+        self.assertFalse(page.results.get_visible())
+        page.done.emit("clicked")
+        self.assertIsInstance(self.window.page, EditorPage)
+
+    def test_what_differs_is_listed_by_kind(self):
+        page = self.checked(differences="missing: b\nunreadable: c/d\n"
+                                        "differs: a.txt\nonly on the disc: e\n")
+        self.assertEqual(page.status.get_label(), "The disc differs from DATA")
+        self.assertEqual(page.detail.get_label(), "2 of 3 files match.")
+        self.assertEqual(
+            self.listed(page),
+            "Cannot be read (1)\n    c/d\nDifferent on the disc (1)\n    a.txt\n"
+            "Missing from the disc (1)\n    b\nOnly on the disc (1)\n    e\n")
+        self.picked = [Gio.File.new_for_path(self.path("list.txt"))]
+        page.save_list.emit("clicked")
+        with open(self.path("list.txt")) as saved:
+            self.assertEqual(saved.read(), self.listed(page))
+
+    def test_files_only_on_the_disc_are_listed_and_it_still_matches(self):
+        page = self.checked(differences="only on the disc: old.txt\n")
+        self.assertEqual(page.status.get_label(), "The disc matches DATA")
+        self.assertIn("old.txt", self.listed(page))
+        self.assertTrue(page.results.get_visible())
+
+    def test_a_check_that_cannot_be_made_is_said(self):
+        page = self.checked(stuck="")
+        self.assertEqual((page.status.get_label(), page.detail.get_label()),
+                         ("The disc could not be checked", "the drive gave up"))
+
+    def test_a_check_shows_how_far_it_is_and_can_be_cancelled(self):
+        self.file("pyro.slow", "")
+        page = self.check_page()
+        page.start.emit("clicked")
+        wait_until(lambda: page.percent.get_label() == "40%")
+        self.assertEqual(page.spiral.burnt.verified, 40)
+        self.assertTrue(self.window.emit("close-request"))
+        self.assertEqual(self.errors[-1][0], "A check is running")
+        page.cancel.emit("clicked")
+        wait_until(lambda: not page.busy)
+        self.assertEqual(page.status.get_label(), "The check was cancelled.")
+        self.window.back.emit("clicked")
+        self.assertTrue(page.options.get_visible())
+
+    def test_a_blank_disc_or_an_old_pyro_is_not_checked(self):
+        page = self.check_page("CD-R, blank, 700 MiB free")
+        self.assertIn("blank", page.verdict.get_label())
+        self.assertFalse(page.start.get_sensitive())
+        self.file("pyro.version", "pyro 0.0.3\n")
+        self.file("pyro.disc", "CD-R, complete, 0 MiB free\n")
+        page.refresh.emit("clicked")
+        wait_until(lambda: "0.0.4 or later" in page.verdict.get_label())
+        self.assertFalse(page.start.get_sensitive())
 
     def test_the_header_adds_files_or_folders_to_the_compilation(self):
         buttons = self.window.add_buttons

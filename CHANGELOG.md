@@ -2,6 +2,24 @@
 
 Each release takes its notes from here: add a section `## <version>` before tagging.
 
+## 0.2.1
+
+**New since 0.2.0**
+
+- Notices a disc put in while the burn screen is open, without waiting for
+  Refresh: it sees the tray close and reads the disc again.
+- Keeps a folder's size when its drive is briefly busy, rather than showing it
+  as 0 bytes; it measures the folder again a moment later.
+
+**Install**
+
+Take `pyro_0.0.3_amd64.deb` from the
+[libpyro releases](https://github.com/hsiliev/libpyro/releases), as it is now:
+the package was rebuilt so `pyro` frees a drive's tray it only planned to use,
+instead of leaving it locked until the burn screen opens. Then install both:
+
+    sudo apt install --reinstall ./pyro_0.0.3_amd64.deb ./gpyro_0.2.1_all.deb
+
 ## 0.2.0
 
 **New since 0.1.0**

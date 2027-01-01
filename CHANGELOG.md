@@ -2,15 +2,26 @@
 
 Each release takes its notes from here: add a section `## <version>` before tagging.
 
-## Unreleased
+## 0.3.0
 
-- **Check a disc…** compares a burned disc with the compilation (needs `pyro`
-  0.0.4), with the speed graph and the laser of a burn, the file being read and
-  the problems so far.
+**New since 0.2.1**
+
+- **Check a disc…** compares a burned disc with the compilation, byte for byte.
+  It shows where the laser is, the file being read and the read speed, and lists
+  what cannot be read, differs or is missing.
 - Draws the write and read-back speed over the disc while burning, and says the
   averages when done.
 - Speaks German, French, Russian and Bulgarian as well as English. It follows the
   language of the desktop, or the one chosen in **Preferences…** in the menu.
+
+**Install**
+
+Take `pyro_0.0.4_amd64.deb` from the
+[libpyro releases](https://github.com/hsiliev/libpyro/releases). It was rebuilt
+under the same version, so reinstall it if you already have 0.0.4. Then install
+both:
+
+    sudo apt install --reinstall ./pyro_0.0.4_amd64.deb ./gpyro_0.3.0_all.deb
 
 ## 0.2.1
 

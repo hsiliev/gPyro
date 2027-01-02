@@ -4,7 +4,9 @@ CD, DVD and Blu-ray burning application for Linux Mint (GTK 4), the graphical
 front end of [libpyro](https://github.com/hsiliev/libpyro). See `AGENTS.md` for
 how it works inside.
 
-![gPyro accepting dropped files, a folder being unticked, and a data CD burned and then checked](docs/demo.gif)
+<p align="center">
+  <img src="docs/demo.gif" alt="gPyro accepting dropped files, a folder being unticked, and a data CD burned and then checked">
+</p>
 
 Please report problems in the
 [issue tracker](https://github.com/hsiliev/gPyro/issues).
